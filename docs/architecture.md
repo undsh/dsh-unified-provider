@@ -55,3 +55,9 @@ Status: agreed design, implementation in progress (2026-12-18).
 - Domain services live in `src/service` and export one `defineService` object each (`providers` in `src/service/providers.ts`). Shared types live in `src/service/providers.types.ts`.
 - The runtime class is private to the service module; server context comes from `getServerContext<Context>(server)` and mutable state/queues live in module scope, following `dsh-supermesh`.
 - Storage stays in `src/storage/state-store.ts`; static LobeHub policy/projection helpers live under `src/lib` and `src/utils`.
+
+## OAuth providers
+
+- `chatgpt`, `githubcopilot`, and `supergrok` use DSH's authorization seam (`ctx.authorization.begin`) and pi-ai's native OAuth routes (`openai-codex`, `github-copilot`, `xai`). Their profiles omit `api`, `baseURL`, and `apiKeyEnv` so the installed pi-ai provider keeps its endpoint, protocol, and refreshable OAuth credentials.
+- The Host exposes start/poll/prompt/answer/cancel/sign-out over our authenticated H3 API. UI stages are in memory only; the credential record itself belongs to `llm-pi-ai`.
+- OAuth login, onboarding state and custom-provider creation intentionally do not use a database.

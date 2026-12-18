@@ -20,6 +20,7 @@ import {
 } from '../components/official'
 import { isModelEnabled } from '../data'
 import { Alert } from './controls'
+import { ModelAbilityIcons } from './ModelAbilityIcons'
 import { SelectMenu } from './SelectMenu'
 
 const MODEL_TAB_KEYS = ['all', 'chat', 'image', 'video', 'embedding', 'asr', 'tts', 'text2music', 'decision'] as const
@@ -60,22 +61,6 @@ function formatTokens(value: number | undefined): string | null {
   if (value >= 1000)
     return `${Number((value / 1000).toFixed(value % 1000 === 0 ? 0 : 1))}K`
   return String(value)
-}
-
-function abilityList(t: ClientTranslate, model: CatalogModel): string[] {
-  const abilities = model.abilities ?? {}
-  const labels: string[] = []
-  if (abilities.vision === true)
-    labels.push(t('provider.modelVision'))
-  if (abilities.reasoning === true)
-    labels.push(t('provider.modelReasoning'))
-  if (abilities.functionCall === true)
-    labels.push(t('provider.modelFunctionCall'))
-  if (abilities.imageOutput === true)
-    labels.push(t('provider.modelType.image'))
-  if (abilities.audio === true)
-    labels.push(t('provider.modelType.asr'))
-  return labels
 }
 
 function Field({ label, children }: { label: string, children: ReactElement }): ReactElement {
@@ -315,7 +300,6 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
 
   function row(model: CatalogModel): ReactElement {
     const enabled = isModelEnabled(providerState, model)
-    const capabilities = abilityList(t, model)
     const context = formatTokens(model.contextWindowTokens)
     return (
       <div key={model.id} className="flex items-center gap-3 rounded-[var(--dsw-radius-lg)] border-[0.5px] border-[var(--dsw-alias-border-l4)] py-1.5 pl-3 pr-3">
@@ -332,9 +316,7 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
                 {context}
               </span>
             )}
-            {capabilities.map(capability => (
-              <span key={capability} className="rounded-[var(--dsw-radius-xs)] bg-[var(--dsw-alias-bg-layer-2)] px-1.5 py-0.5 text-[var(--dsw-alias-label-secondary)]">{capability}</span>
-            ))}
+            <ModelAbilityIcons abilities={model.abilities} t={t} />
           </div>
         </div>
         <Button

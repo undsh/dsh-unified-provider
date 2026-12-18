@@ -3,8 +3,9 @@ import type { CatalogPayload, ClientStatePayload } from '../api'
 import type { ClientTranslate } from '../locales'
 import { useEffect, useState } from 'react'
 import { fetchCatalog, fetchClientState, setProviderEnabledRequest } from '../api'
-import { Button, IconLoadingOutlineRegular } from '../components/official'
+import { Button, IconLoadingOutlineRegular, IconPlusOutlineRegular } from '../components/official'
 import { Alert } from './controls'
+import { CreateProviderModal } from './CreateProviderModal'
 import { ProviderDetail } from './ProviderDetail'
 import { ProviderGrid } from './ProviderGrid'
 
@@ -17,11 +18,16 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function PageHeader({ t }: { t: ClientTranslate }): ReactElement {
+function PageHeader({ t, onAdd }: { t: ClientTranslate, onAdd?: () => void }): ReactElement {
   return (
-    <header className="flex flex-col gap-1">
-      <h2 className="m-0 text-[18px] font-medium leading-7 text-[var(--dsw-alias-label-primary)]">{t('settings.title')}</h2>
-      <p className="m-0 text-[14px] leading-[22px] text-[var(--dsw-alias-label-tertiary)]">{t('settings.description')}</p>
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-col gap-1">
+        <h2 className="m-0 text-[18px] font-medium leading-7 text-[var(--dsw-alias-label-primary)]">{t('settings.title')}</h2>
+        <p className="m-0 text-[14px] leading-[22px] text-[var(--dsw-alias-label-tertiary)]">{t('settings.description')}</p>
+      </div>
+      {onAdd !== undefined && (
+        <Button variant="outline" icon={<IconPlusOutlineRegular />} onClick={onAdd}>{t('provider.addTitle')}</Button>
+      )}
     </header>
   )
 }
@@ -35,6 +41,7 @@ export function UnifiedProviderSection({ t }: UnifiedProviderSectionProps): Reac
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [busyProviderId, setBusyProviderId] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [createOpen, setCreateOpen] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -100,7 +107,7 @@ export function UnifiedProviderSection({ t }: UnifiedProviderSectionProps): Reac
 
   return (
     <div className="flex w-full min-w-0 max-w-[720px] flex-col gap-7 py-2 text-[var(--dsw-alias-label-primary)]">
-      <PageHeader t={t} />
+      <PageHeader t={t} onAdd={selectedId === null ? () => setCreateOpen(true) : undefined} />
       {actionError !== null && <Alert>{actionError}</Alert>}
       {selectedId === null
         ? (
@@ -127,6 +134,18 @@ export function UnifiedProviderSection({ t }: UnifiedProviderSectionProps): Reac
               }}
             />
           )}
+      {createOpen && (
+        <CreateProviderModal
+          t={t}
+          onCancel={() => setCreateOpen(false)}
+          onCreated={(next, providerId) => {
+            setData(next)
+            setSelectedId(providerId)
+            setCreateOpen(false)
+            setActionError(null)
+          }}
+        />
+      )}
     </div>
   )
 }

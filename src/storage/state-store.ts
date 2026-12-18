@@ -2,6 +2,7 @@ import type { ModelOverride, ProviderState, UnifiedProviderState } from '../type
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import process from 'node:process'
+import { oauthRouteKeyFor } from '../lib/oauth-providers'
 
 export function emptyState(now = new Date().toISOString()): UnifiedProviderState {
   return {
@@ -109,7 +110,7 @@ export function defaultApiKeyRef(routeKey: string): string {
 }
 
 export function providerRouteKey(providerId: string, provider: ProviderState | undefined): string {
-  return provider?.routeKey ?? `lobe-${providerId}`
+  return provider?.routeKey ?? oauthRouteKeyFor(providerId) ?? `lobe-${providerId}`
 }
 
 export function providerEnabled(provider: { enabled?: boolean } | undefined, catalogDefault: boolean, custom: boolean): boolean {

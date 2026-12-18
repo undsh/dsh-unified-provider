@@ -73586,6 +73586,48 @@ function providerRequiresApiKey(providerId) {
 function providerSupportsChat(providerId) {
 	return modelsOf(providerId).some((model) => model.type === "chat");
 }
+function providerSettings(provider) {
+	const settings = provider.settings ?? {};
+	const string = (key) => typeof settings[key] === "string" ? settings[key] : void 0;
+	const bool = (key) => typeof settings[key] === "boolean" ? settings[key] : void 0;
+	return {
+		authType: string("authType"),
+		sdkType: string("sdkType"),
+		checkMode: string("checkMode"),
+		supportResponsesApi: bool("supportResponsesApi"),
+		defaultShowBrowserRequest: bool("defaultShowBrowserRequest"),
+		disableBrowserRequest: bool("disableBrowserRequest"),
+		showModelFetcher: bool("showModelFetcher"),
+		showAddNewModel: bool("showAddNewModel"),
+		modelEditable: bool("modelEditable"),
+		showDeployName: bool("showDeployName"),
+		showChecker: bool("showChecker"),
+		showApiKey: bool("showApiKey")
+	};
+}
+function isOAuthProvider(providerId) {
+	const provider = providerOf(providerId);
+	return provider !== void 0 && providerSettings(provider).authType === "oauthDeviceFlow";
+}
+// src/lib/oauth-providers.ts
+/** LobeHub OAuth device-flow providers and the pi-ai catalog routes that carry their native auth. */
+const OAUTH_ROUTE_KEYS = {
+	chatgpt: "openai-codex",
+	githubcopilot: "github-copilot",
+	supergrok: "xai"
+};
+function oauthRouteKeyFor(providerId) {
+	return OAUTH_ROUTE_KEYS[providerId];
+}
+function lobeProviderIdForOAuthRoute(routeKey) {
+	return Object.entries(OAUTH_ROUTE_KEYS).find(([, route]) => route === routeKey)?.[0];
+}
+function isOAuthProviderId(providerId) {
+	return OAUTH_ROUTE_KEYS[providerId] !== void 0;
+}
+function oauthCredentialKey(routeKey) {
+	return `llm-pi-ai/${routeKey}`;
+}
 // src/storage/state-store.ts
 function emptyState(now = (/* @__PURE__ */ new Date()).toISOString()) {
 	return {
@@ -73669,7 +73711,7 @@ function defaultApiKeyRef(routeKey) {
 	return `${routeKey.toUpperCase().replace(/[^A-Z0-9]+/gu, "_").replace(/^_+|_+$/gu, "")}_API_KEY`;
 }
 function providerRouteKey(providerId, provider) {
-	return provider?.routeKey ?? `lobe-${providerId}`;
+	return provider?.routeKey ?? oauthRouteKeyFor(providerId) ?? `lobe-${providerId}`;
 }
 // src/utils/provider-models.ts
 function providerModels(providerId, userState) {
@@ -73774,17 +73816,23 @@ function providerAiProtocol(provider, state) {
 }
 function buildChatProfile(provider, state) {
 	const routeKey = providerRouteKey(provider.id, state);
+	const models = enabledModels(provider.id, state, "chat");
+	if (models.length === 0) return void 0;
+	const models_ = models.map(mapChatModelToPiAiProfile);
+	if (isOAuthProvider(provider.id)) return {
+		displayName: provider.name,
+		models: models_
+	};
 	const api = providerAiProtocol(provider, state);
 	const baseURL = (typeof state?.config?.baseURL === "string" && state.config.baseURL.length > 0 ? state.config.baseURL : void 0) ?? defaultBaseURL(provider.id);
-	const models = enabledModels(provider.id, state, "chat");
-	if (api === void 0 || baseURL === void 0 || models.length === 0) return void 0;
+	if (api === void 0 || baseURL === void 0) return void 0;
 	const apiKeyEnv = typeof state?.apiKeyRef === "string" && state.apiKeyRef.length > 0 ? state.apiKeyRef : defaultApiKeyRef(routeKey);
 	return {
 		displayName: provider.name,
 		apiKeyEnv,
 		api,
 		baseURL,
-		models: models.map(mapChatModelToPiAiProfile)
+		models: models_
 	};
 }
 function chatDirectoryEntries(routeKeyOf) {
@@ -73839,6 +73887,8 @@ function modelCardFromInfo(providerId, info, profileModel) {
 	};
 }
 function providerIdForImportedRoute(routeKey) {
+	const oauthProviderId = lobeProviderIdForOAuthRoute(routeKey);
+	if (oauthProviderId !== void 0) return oauthProviderId;
 	if (providerOf(routeKey) !== void 0) return routeKey;
 	if (routeKey.startsWith("lobe-") && providerOf(routeKey.slice(5)) !== void 0) return routeKey.slice(5);
 }
@@ -73870,6 +73920,7 @@ function mergeProfiles(existing, desired) {
 		}))
 	};
 }
+const oauthAttempts = /* @__PURE__ */ new Map();
 var ProviderRuntime = class {
 	ctx;
 	store;
@@ -73917,23 +73968,37 @@ var ProviderRuntime = class {
 		for (const imported of Object.values(state.importedProfiles)) owners.set(imported.routeKey, imported.providerId);
 		return owners;
 	}
+	directoryEntriesFor(state) {
+		const entries = chatDirectoryEntries((id) => providerRouteKey(id, state.providers[id]));
+		for (const [id, providerState] of Object.entries(state.providers)) {
+			if (providerState.customProvider === void 0) continue;
+			const provider = providerRouteKey(id, providerState);
+			if (entries.some((entry) => entry.provider === provider)) continue;
+			entries.push({
+				provider,
+				displayName: providerState.customProvider.name,
+				settingsNs: "llm-pi-ai",
+				settingsPath: ["providers", provider],
+				declared: true
+			});
+		}
+		return entries;
+	}
 	installDirectory() {
 		if (this.directoryHandle !== void 0 || this.disposed) return;
-		const current = this.store.current;
 		const existing = new Set(this.ctx.llm.listConfigurableProviders().map((entry) => entry.provider));
-		const allEntries = chatDirectoryEntries((id) => providerRouteKey(id, current.providers[id]));
-		const entries = allEntries.filter((entry) => !existing.has(entry.provider));
+		const entries = this.directoryEntriesFor(this.store.current).filter((entry) => !existing.has(entry.provider));
 		if (entries.length === 0) return;
 		this.directoryHandle = this.ctx.llm.registerConfigurableProviders(entries);
-		this.directoryEntries = allEntries;
+		this.directoryEntries = entries;
 	}
 	refreshDirectory() {
 		if (this.directoryHandle === void 0) return;
-		const current = this.store.current;
-		const existing = new Set(this.ctx.llm.listConfigurableProviders().map((entry) => entry.provider));
-		const entries = chatDirectoryEntries((id) => providerRouteKey(id, current.providers[id])).filter((entry) => !existing.has(entry.provider) || this.directoryEntries.some((existingEntry) => existingEntry.provider === entry.provider));
-		this.directoryEntries = entries;
+		const own = new Set(this.directoryEntries.map((entry) => entry.provider));
+		const foreign = new Set(this.ctx.llm.listConfigurableProviders().filter((entry) => !own.has(entry.provider)).map((entry) => entry.provider));
+		const entries = this.directoryEntriesFor(this.store.current).filter((entry) => !foreign.has(entry.provider));
 		this.directoryHandle.replace(entries);
+		this.directoryEntries = entries;
 	}
 	async importOfficialProfiles() {
 		const { profiles } = readPiAiProfiles(this.ctx);
@@ -74077,6 +74142,38 @@ var ProviderRuntime = class {
 	}
 	credentialRefOf(providerId) {
 		return this.store.current.providers[providerId]?.apiKeyRef ?? defaultApiKeyRef(this.routeKeyOf(providerId));
+	}
+	providerDefinition(providerId) {
+		const catalog = providerOf(providerId);
+		if (catalog !== void 0) return catalog;
+		const custom = this.store.current.providers[providerId]?.customProvider;
+		if (custom === void 0) return void 0;
+		return {
+			id: providerId,
+			name: custom.name,
+			description: custom.description ?? "",
+			enabled: true,
+			settings: {
+				sdkType: custom.sdkType,
+				supportResponsesApi: custom.sdkType === "openai" || custom.sdkType === "router",
+				showModelFetcher: true,
+				proxyUrl: {}
+			}
+		};
+	}
+	providerNeedsApiKey(providerId) {
+		if (isOAuthProviderId(providerId)) return false;
+		const custom = this.store.current.providers[providerId]?.customProvider;
+		return custom === void 0 ? providerRequiresApiKey(providerId) : custom.sdkType !== "ollama";
+	}
+	async hasOAuthCredential(providerId) {
+		const routeKey = providerRouteKey(providerId, this.store.current.providers[providerId]);
+		try {
+			const record = await this.ctx.credentials.describeRecord(oauthCredentialKey(routeKey));
+			return record.configured && record.kind === "grant";
+		} catch {
+			return false;
+		}
 	}
 	async setProviderEnabled(providerId, enabled) {
 		await this.start();
@@ -74257,16 +74354,15 @@ var ProviderRuntime = class {
 	}
 	async syncChatProfile(providerId) {
 		const providerState = this.store.current.providers[providerId];
-		const provider = providerOf(providerId);
+		const provider = this.providerDefinition(providerId);
 		if (provider === void 0) return;
 		const routeKey = providerRouteKey(providerId, providerState);
 		if (!(providerState?.enabled ?? provider.enabled === true)) {
 			await removePiAiProfile(this.ctx, routeKey);
 			return;
 		}
-		if (!providerSupportsChat(providerId)) return;
 		if (providerAiProtocol(provider, providerState) === void 0) return;
-		if (!(!providerRequiresApiKey(providerId) || await this.hasConfiguredCredential(providerId))) {
+		if (!(isOAuthProviderId(providerId) ? await this.hasOAuthCredential(providerId) : !this.providerNeedsApiKey(providerId) || await this.hasConfiguredCredential(providerId))) {
 			if (providerState?.imported !== true) await removePiAiProfile(this.ctx, routeKey);
 			return;
 		}
@@ -74375,22 +74471,70 @@ var ProviderRuntime = class {
 		}
 	}
 	async discoveryFor(providerId) {
-		const provider = providerOf(providerId);
-		if (provider === void 0) throw new Error("该服务商不是 LobeHub 目录中的服务商");
-		if (!providerSupportsChat(providerId)) throw new Error("该服务商不支持对话模型");
+		const provider = this.providerDefinition(providerId);
+		if (provider === void 0) throw new Error("未知服务商");
+		if (providerOf(providerId) !== void 0 && !providerSupportsChat(providerId)) throw new Error("该服务商不支持对话模型");
 		const providerState = this.store.current.providers[providerId];
 		const api = providerAiProtocol(provider, providerState);
 		if (api === void 0) throw new Error("该服务商的接口协议尚不支持 DSH 模型发现");
 		const configured = typeof providerState?.config?.baseURL === "string" ? providerState.config.baseURL : void 0;
 		const baseURL = configured !== void 0 && configured.length > 0 ? configured : defaultBaseURL(providerId);
 		if (baseURL === void 0) throw new Error("请先填写 API 代理地址");
-		const apiKey = providerRequiresApiKey(providerId) ? await this.resolvedApiKey(providerId) : void 0;
-		if (providerRequiresApiKey(providerId) && (apiKey === void 0 || apiKey.length === 0)) throw new Error("请先配置 API Key");
+		const apiKey = this.providerNeedsApiKey(providerId) ? await this.resolvedApiKey(providerId) : void 0;
+		if (this.providerNeedsApiKey(providerId) && (apiKey === void 0 || apiKey.length === 0)) throw new Error("请先配置 API Key");
 		return {
 			baseURL,
 			api,
 			...apiKey === void 0 ? {} : { apiKey }
 		};
+	}
+	async createCustomProvider(input) {
+		await this.start();
+		const id = input.id.trim().toLowerCase();
+		if (!/^[\d_a-z-]+$/u.test(id)) throw new Error("服务商 ID 只能包含小写字母、数字、下划线和连字符");
+		if (providerOf(id) !== void 0 || this.store.current.providers[id] !== void 0) throw new Error("服务商 ID 已存在");
+		if (![
+			"openai",
+			"anthropic",
+			"google",
+			"ollama",
+			"router"
+		].includes(input.sdkType)) throw new Error("不支持的接口协议");
+		const baseURL = input.baseURL.trim();
+		let parsed;
+		try {
+			parsed = new URL(baseURL);
+		} catch {
+			throw new Error("API 代理地址必须是合法 URL");
+		}
+		if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("API 代理地址必须使用 http(s)");
+		if (input.logo !== void 0 && input.logo.trim().length > 0) try {
+			const logo = new URL(input.logo.trim());
+			if (logo.protocol !== "http:" && logo.protocol !== "https:") throw new Error("logo");
+		} catch {
+			throw new Error("服务商 Logo 必须是合法的 http(s) URL");
+		}
+		const routeKey = `lobe-custom-${id}`;
+		const apiKeyRef = defaultApiKeyRef(routeKey);
+		await this.store.transact((draft) => {
+			draft.providers[id] = {
+				enabled: true,
+				routeKey,
+				apiKeyRef,
+				config: { baseURL },
+				customProvider: {
+					name: input.name?.trim() || id,
+					...input.description?.trim() ? { description: input.description.trim() } : {},
+					...input.logo?.trim() ? { logo: input.logo.trim() } : {},
+					sdkType: input.sdkType
+				},
+				updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+			};
+		});
+		if (input.apiKey !== void 0 && input.apiKey.trim().length > 0) await this.ctx.credentials.set(asCredentialRef(apiKeyRef), input.apiKey.trim());
+		this.refreshDirectory();
+		await this.syncChatProfile(id);
+		return this.clientState();
 	}
 	async checkProvider(providerId) {
 		await this.start();
@@ -74448,6 +74592,142 @@ var ProviderRuntime = class {
 			total: discovered.length
 		};
 	}
+	oauthView(providerId, state, signedIn, available) {
+		return {
+			providerId,
+			state: state?.state ?? "idle",
+			signedIn,
+			available,
+			...state?.message === void 0 ? {} : { message: state.message },
+			...state?.url === void 0 ? {} : { url: state.url },
+			...state?.code === void 0 ? {} : { code: state.code },
+			...state?.prompt === void 0 ? {} : { prompt: state.prompt },
+			...state?.error === void 0 ? {} : { error: state.error }
+		};
+	}
+	async oauthStatusOf(providerId) {
+		if (!isOAuthProviderId(providerId)) throw new Error("该服务商不使用 OAuth 登录");
+		const routeKey = providerRouteKey(providerId, this.store.current.providers[providerId]);
+		const attempt = oauthAttempts.get(providerId);
+		const signedIn = await this.hasOAuthCredential(providerId);
+		const available = this.ctx.get("authorization")?.describe(oauthCredentialKey(routeKey)) !== void 0;
+		return this.oauthView(providerId, attempt, signedIn, available);
+	}
+	async oauthStatus(providerId) {
+		await this.start();
+		return this.oauthStatusOf(providerId);
+	}
+	async oauthStart(providerId) {
+		await this.start();
+		if (!isOAuthProviderId(providerId)) throw new Error("该服务商不使用 OAuth 登录");
+		const authorization = this.ctx.get("authorization");
+		if (authorization === void 0) throw new Error("当前 DSH 实例没有可用的授权登录服务");
+		const routeKey = providerRouteKey(providerId, this.store.current.providers[providerId]);
+		const key = oauthCredentialKey(routeKey);
+		if (authorization.describe(key) === void 0) throw new Error("当前 pi-ai 版本没有注册这个服务商的登录流程");
+		const previous = oauthAttempts.get(providerId);
+		if (previous !== void 0 && (previous.state === "running" || previous.state === "prompt")) return this.oauthStatusOf(providerId);
+		const attempt = {
+			providerId,
+			routeKey,
+			controller: new AbortController(),
+			state: "running"
+		};
+		oauthAttempts.set(providerId, attempt);
+		authorization.begin({
+			key,
+			method: "oauth",
+			interaction: {
+				notify: (notice) => {
+					attempt.message = notice.message;
+					if (notice.url !== void 0) attempt.url = notice.url;
+					if (notice.code !== void 0) attempt.code = notice.code;
+				},
+				prompt: (prompt) => new Promise((resolve, reject) => {
+					attempt.state = "prompt";
+					if (prompt.kind === "select") attempt.prompt = {
+						kind: "select",
+						message: prompt.message,
+						...prompt.options === void 0 ? {} : { options: prompt.options.map((option) => ({
+							id: option.id,
+							label: option.label,
+							...option.description === void 0 ? {} : { description: option.description }
+						})) }
+					};
+					else attempt.prompt = {
+						kind: prompt.kind,
+						message: prompt.message,
+						...prompt.placeholder === void 0 ? {} : { placeholder: prompt.placeholder }
+					};
+					attempt.resolvePrompt = (value) => {
+						attempt.prompt = void 0;
+						attempt.resolvePrompt = void 0;
+						attempt.rejectPrompt = void 0;
+						attempt.state = "running";
+						resolve(value);
+					};
+					attempt.rejectPrompt = (error) => {
+						attempt.prompt = void 0;
+						attempt.resolvePrompt = void 0;
+						attempt.rejectPrompt = void 0;
+						reject(error);
+					};
+					prompt.signal?.addEventListener("abort", () => {
+						attempt.rejectPrompt?.(/* @__PURE__ */ new Error("登录提示已取消"));
+					}, { once: true });
+				})
+			},
+			signal: attempt.controller.signal
+		}).then(() => {
+			attempt.state = "authorized";
+			attempt.message = "登录成功";
+			attempt.prompt = void 0;
+			this.syncChatProfile(providerId).catch((error) => {
+				this.ctx.logger?.warn?.(`[dsh-unified-provider] 授权后同步模型配置失败：${error instanceof Error ? error.message : String(error)}`);
+			});
+		}, (error) => {
+			if (error instanceof Error && error.name === "AuthorizationError" && error.message.includes("cancelled")) attempt.state = "cancelled";
+			else if (attempt.controller.signal.aborted) attempt.state = "cancelled";
+			else {
+				attempt.state = "failed";
+				attempt.error = error instanceof Error ? error.message : String(error);
+			}
+			attempt.prompt = void 0;
+		});
+		return this.oauthStatusOf(providerId);
+	}
+	async oauthAnswer(providerId, value) {
+		await this.start();
+		const attempt = oauthAttempts.get(providerId);
+		if (attempt?.resolvePrompt === void 0) throw new Error("当前没有等待输入的登录步骤");
+		attempt.resolvePrompt(value);
+		return this.oauthStatusOf(providerId);
+	}
+	async oauthCancel(providerId) {
+		await this.start();
+		const attempt = oauthAttempts.get(providerId);
+		if (attempt !== void 0 && (attempt.state === "running" || attempt.state === "prompt")) {
+			attempt.rejectPrompt?.(/* @__PURE__ */ new Error("已取消登录"));
+			attempt.controller.abort(/* @__PURE__ */ new Error("已取消登录"));
+			attempt.state = "cancelled";
+			attempt.prompt = void 0;
+		}
+		return this.oauthStatusOf(providerId);
+	}
+	async oauthSignOut(providerId) {
+		await this.start();
+		if (!isOAuthProviderId(providerId)) throw new Error("该服务商不使用 OAuth 登录");
+		const key = oauthCredentialKey(providerRouteKey(providerId, this.store.current.providers[providerId]));
+		const attempt = oauthAttempts.get(providerId);
+		if (attempt !== void 0 && (attempt.state === "running" || attempt.state === "prompt")) {
+			attempt.rejectPrompt?.(/* @__PURE__ */ new Error("已断开登录"));
+			attempt.controller.abort(/* @__PURE__ */ new Error("已断开登录"));
+		}
+		oauthAttempts.delete(providerId);
+		await this.ctx.credentials.deleteRecord(key);
+		await this.syncChatProfile(providerId);
+		return this.oauthStatusOf(providerId);
+	}
 	async updateOfficialProfile(routeKey, profile) {
 		if (profile === null) await removePiAiProfile(this.ctx, routeKey);
 		else await writePiAiProfile(this.ctx, routeKey, profile);
@@ -74493,6 +74773,24 @@ const providers = defineService({
 	},
 	async deleteModel(providerId, modelId) {
 		return (await activeRuntime()).deleteModel(providerId, modelId);
+	},
+	async oauthStatus(providerId) {
+		return (await activeRuntime()).oauthStatus(providerId);
+	},
+	async oauthStart(providerId) {
+		return (await activeRuntime()).oauthStart(providerId);
+	},
+	async oauthAnswer(providerId, value) {
+		return (await activeRuntime()).oauthAnswer(providerId, value);
+	},
+	async oauthCancel(providerId) {
+		return (await activeRuntime()).oauthCancel(providerId);
+	},
+	async oauthSignOut(providerId) {
+		return (await activeRuntime()).oauthSignOut(providerId);
+	},
+	async createCustomProvider(input) {
+		return (await activeRuntime()).createCustomProvider(input);
 	},
 	async checkProvider(providerId) {
 		return (await activeRuntime()).checkProvider(providerId);
@@ -74584,12 +74882,66 @@ const updateProviderConfig = defineEventHandler(async (event) => {
 	const patch = requireRecord(body.patch, "patch");
 	return providers.updateProviderConfig(providerId, patch);
 });
+// src/server/routes/provider.create.ts
+const createCustomProvider = defineEventHandler(async (event) => {
+	const body = requireRecord(await readBody(event), "body");
+	const input = {
+		id: requireString(body.id, "id"),
+		sdkType: requireString(body.sdkType, "sdkType"),
+		baseURL: requireString(body.baseURL, "baseURL"),
+		...typeof body.name === "string" && body.name.trim().length > 0 ? { name: body.name } : {},
+		...typeof body.description === "string" && body.description.trim().length > 0 ? { description: body.description } : {},
+		...typeof body.logo === "string" && body.logo.trim().length > 0 ? { logo: body.logo } : {},
+		...typeof body.apiKey === "string" && body.apiKey.trim().length > 0 ? { apiKey: body.apiKey } : {}
+	};
+	try {
+		return await providers.createCustomProvider(input);
+	} catch (error) {
+		throw new HTTPError({
+			status: 400,
+			message: error instanceof Error ? error.message : String(error)
+		});
+	}
+});
 // src/server/routes/provider.enabled.ts
 const setProviderEnabled = defineEventHandler(async (event) => {
 	const body = requireRecord(await readBody(event), "body");
 	const providerId = requireString(body.providerId, "providerId");
 	const enabled = requireBoolean(body.enabled, "enabled");
 	return providers.setProviderEnabled(providerId, enabled);
+});
+// src/server/routes/provider.oauth.ts
+const oauthAction = defineEventHandler(async (event) => {
+	const body = requireRecord(await readBody(event), "body");
+	const providerId = requireString(body.providerId, "providerId");
+	const action = requireString(body.action, "action");
+	try {
+		let result;
+		switch (action) {
+			case "status":
+				result = await providers.oauthStatus(providerId);
+				break;
+			case "start":
+				result = await providers.oauthStart(providerId);
+				break;
+			case "answer":
+				result = await providers.oauthAnswer(providerId, requireString(body.value, "value"));
+				break;
+			case "cancel":
+				result = await providers.oauthCancel(providerId);
+				break;
+			case "sign-out":
+				result = await providers.oauthSignOut(providerId);
+				break;
+			default: throw new Error("未知的 OAuth 操作");
+		}
+		return result;
+	} catch (error) {
+		throw new HTTPError({
+			status: 400,
+			message: error instanceof Error ? error.message : String(error)
+		});
+	}
 });
 // src/server/routes/state.get.ts
 const getState = defineEventHandler(async () => providers.clientState());
@@ -74620,6 +74972,8 @@ const server = defineWebServer((app) => {
 	app.post("/api/unified-provider/models/delete", deleteModel);
 	app.post("/api/unified-provider/providers/check", checkProvider);
 	app.post("/api/unified-provider/models/fetch", fetchModels);
+	app.post("/api/unified-provider/providers/create", createCustomProvider);
+	app.post("/api/unified-provider/providers/oauth", oauthAction);
 });
 // src/index.ts
 const name = "dsh-unified-provider";

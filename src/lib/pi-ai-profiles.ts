@@ -5,7 +5,7 @@ import type { CatalogModel, CatalogProvider, ProviderState } from '../types/prov
 import { catalogProviderIds, providerOf } from '../catalog/snapshot'
 import { defaultApiKeyRef, providerRouteKey } from '../storage/state-store'
 import { enabledModels } from '../utils/provider-models'
-import { defaultBaseURL, protocolForProvider, providerSupportsChat } from './lobehub-adapters'
+import { defaultBaseURL, isOAuthProvider, protocolForProvider, providerSupportsChat } from './lobehub-adapters'
 
 export interface SettingsProfileRead {
   profiles: Record<string, PiAiProviderProfile>
@@ -108,10 +108,19 @@ export function providerAiProtocol(provider: CatalogProvider, state: ProviderSta
 
 export function buildChatProfile(provider: CatalogProvider, state: ProviderState | undefined): PiAiProviderProfile | undefined {
   const routeKey = providerRouteKey(provider.id, state)
+  const models = enabledModels(provider.id, state, 'chat')
+  if (models.length === 0)
+    return undefined
+  const models_ = models.map(mapChatModelToPiAiProfile)
+  if (isOAuthProvider(provider.id)) {
+    return {
+      displayName: provider.name,
+      models: models_,
+    }
+  }
   const api = providerAiProtocol(provider, state)
   const baseURL = (typeof state?.config?.baseURL === 'string' && state.config.baseURL.length > 0 ? state.config.baseURL : undefined) ?? defaultBaseURL(provider.id)
-  const models = enabledModels(provider.id, state, 'chat')
-  if (api === undefined || baseURL === undefined || models.length === 0)
+  if (api === undefined || baseURL === undefined)
     return undefined
   const apiKeyEnv = typeof state?.apiKeyRef === 'string' && state.apiKeyRef.length > 0 ? state.apiKeyRef : defaultApiKeyRef(routeKey)
   return {
@@ -119,7 +128,7 @@ export function buildChatProfile(provider: CatalogProvider, state: ProviderState
     apiKeyEnv,
     api,
     baseURL,
-    models: models.map(mapChatModelToPiAiProfile),
+    models: models_,
   }
 }
 

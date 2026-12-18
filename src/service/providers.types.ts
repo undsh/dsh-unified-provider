@@ -30,3 +30,32 @@ export interface ProviderConfigPatch {
   headers?: Record<string, string> | null
   [key: string]: unknown
 }
+
+export interface CreateCustomProviderInput {
+  id: string
+  name?: string
+  description?: string
+  logo?: string
+  sdkType: string
+  baseURL: string
+  apiKey?: string
+}
+
+export interface OAuthPromptView {
+  kind: 'text' | 'secret' | 'select'
+  message: string
+  placeholder?: string
+  options?: readonly { id: string, label: string, description?: string }[]
+}
+
+export interface OAuthStatusView {
+  providerId: string
+  state: 'idle' | 'running' | 'prompt' | 'authorized' | 'failed' | 'cancelled'
+  signedIn: boolean
+  available: boolean
+  message?: string
+  url?: string
+  code?: string
+  prompt?: OAuthPromptView
+  error?: string
+}

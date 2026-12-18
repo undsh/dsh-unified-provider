@@ -4,6 +4,10 @@ import type { CredentialView } from './api'
 export const LOCAL_PROVIDER_IDS = new Set(['ollama', 'lmstudio', 'unsloth', 'vllm', 'xinference', 'comfyui'])
 
 export function providerNeedsKey(provider: CatalogProvider): boolean {
+  if (provider.settings?.authType === 'oauthDeviceFlow')
+    return false
+  if (provider.settings?.sdkType === 'ollama')
+    return false
   return !LOCAL_PROVIDER_IDS.has(provider.id)
 }
 

@@ -267,24 +267,30 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
 
       {checkOptions.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <FieldLabel>{t('lobe.providerModels.config.checker.title')}</FieldLabel>
-          <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">{t('provider.checkHint')}</p>
-          <div className="flex flex-wrap items-center gap-2">
-            <SelectMenu
-              ariaLabel={t('lobe.providerModels.config.checker.title')}
-              value={selectedCheckModel}
-              options={checkOptions.map(model => ({ value: model.id, label: model.displayName || model.id }))}
-              onChange={value => void saveConfigPatch({ checkModel: value }, null)}
-              disabled={busy !== null || checkStatus === 'checking'}
-              className="min-w-0 flex-1"
-            />
-            <Button
-              variant="outline"
-              disabled={busy !== null || checkStatus === 'checking' || apiKey.trim().length > 0 || baseURLDirty || selectedCheckModel.length === 0}
-              onClick={() => void runCheck()}
-            >
-              {checkStatus === 'checking' ? t('status.checking') : t('provider.check')}
-            </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-[14px] font-normal leading-[22px] text-[var(--dsw-alias-label-primary)]">
+                {t('lobe.providerModels.config.checker.title')}
+              </span>
+              <span className="text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.checkHint')}</span>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+              <SelectMenu
+                ariaLabel={t('lobe.providerModels.config.checker.title')}
+                value={selectedCheckModel}
+                options={checkOptions.map(model => ({ value: model.id, label: model.displayName || model.id }))}
+                onChange={value => void saveConfigPatch({ checkModel: value }, null)}
+                disabled={busy !== null || checkStatus === 'checking'}
+                className="w-[180px]"
+              />
+              <Button
+                variant="outline"
+                disabled={busy !== null || checkStatus === 'checking' || apiKey.trim().length > 0 || baseURLDirty || selectedCheckModel.length === 0}
+                onClick={() => void runCheck()}
+              >
+                {checkStatus === 'checking' ? t('status.checking') : t('provider.check')}
+              </Button>
+            </div>
           </div>
           {(apiKey.trim().length > 0 || baseURLDirty) && (
             <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-state-warn-label)]">{t('provider.checkSaveFirst')}</p>
@@ -293,8 +299,6 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
           {checkStatus === 'failed' && <Alert>{t('provider.checkFail', { message: checkError })}</Alert>}
         </div>
       )}
-
-      <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.secretNote')}</p>
     </div>
   )
 }

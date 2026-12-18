@@ -1,13 +1,16 @@
 import type { Context } from '@deepseek-ai/cordis'
-import type { CredentialInfo, CredentialRef } from '@deepseek-ai/dsh-credentials'
+import type { AuthorizationPrompt } from '@deepseek-ai/dsh-authorization'
+import type { CredentialInfo, CredentialKey, CredentialRef } from '@deepseek-ai/dsh-credentials'
 import type { LlmConfigurableProvider, LlmModelInfo } from '@deepseek-ai/dsh-llm'
 import type { PiAiModelProfile, PiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
+import type {} from '@deepseek-ai/dsh-settings'
 import type { CatalogModel, CatalogProvider, ProviderConfigState, ProviderState, UnifiedProviderState } from '../types/provider'
-import type { ClientStateView, CredentialStateView, ProviderCheckResult, ProviderConfigPatch, ProviderFetchResult } from './providers.types'
+import type { ClientStateView, CreateCustomProviderInput, CredentialStateView, OAuthPromptView, OAuthStatusView, ProviderCheckResult, ProviderConfigPatch, ProviderFetchResult } from './providers.types'
 import { isDeepStrictEqual } from 'node:util'
 import { getServerContext } from 'dsh-h3/utils'
 import { catalogModels, catalogProviderIds, providerOf } from '../catalog/snapshot'
 import { defaultBaseURL, protocolForProvider, providerRequiresApiKey, providerSupportsChat } from '../lib/lobehub-adapters'
+import { isOAuthProviderId, lobeProviderIdForOAuthRoute, oauthCredentialKey } from '../lib/oauth-providers'
 import {
   buildChatProfile,
   chatDirectoryEntries,
@@ -58,6 +61,9 @@ function modelCardFromInfo(providerId: string, info: LlmModelInfo, profileModel?
 }
 
 function providerIdForImportedRoute(routeKey: string): string | undefined {
+  const oauthProviderId = lobeProviderIdForOAuthRoute(routeKey)
+  if (oauthProviderId !== undefined)
+    return oauthProviderId
   if (providerOf(routeKey) !== undefined)
     return routeKey
   if (routeKey.startsWith('lobe-') && providerOf(routeKey.slice(5)) !== undefined)
@@ -95,6 +101,22 @@ function mergeProfiles(existing: PiAiProviderProfile | undefined, desired: PiAiP
     models: desired.models?.map(model => ({ ...(existingModels.get(model.id) ?? {}), ...model })),
   }
 }
+
+interface OAuthAttempt {
+  providerId: string
+  routeKey: string
+  controller: AbortController
+  state: 'running' | 'prompt' | 'authorized' | 'failed' | 'cancelled'
+  message?: string
+  url?: string
+  code?: string
+  error?: string
+  prompt?: OAuthPromptView
+  resolvePrompt?: (value: string) => void
+  rejectPrompt?: (error: Error) => void
+}
+
+const oauthAttempts = new Map<string, OAuthAttempt>()
 
 class ProviderRuntime {
   private readonly store: UnifiedStateStore
@@ -155,28 +177,46 @@ class ProviderRuntime {
     return owners
   }
 
+  private directoryEntriesFor(state: UnifiedProviderState): LlmConfigurableProvider[] {
+    const entries = chatDirectoryEntries(id => providerRouteKey(id, state.providers[id]))
+    for (const [id, providerState] of Object.entries(state.providers)) {
+      if (providerState.customProvider === undefined)
+        continue
+      const provider = providerRouteKey(id, providerState)
+      if (entries.some(entry => entry.provider === provider))
+        continue
+      entries.push({
+        provider,
+        displayName: providerState.customProvider.name,
+        settingsNs: 'llm-pi-ai',
+        settingsPath: ['providers', provider],
+        declared: true,
+      })
+    }
+    return entries
+  }
+
   private installDirectory(): void {
     if (this.directoryHandle !== undefined || this.disposed)
       return
-    const current = this.store.current
     const existing = new Set(this.ctx.llm.listConfigurableProviders().map(entry => entry.provider))
-    const allEntries = chatDirectoryEntries(id => providerRouteKey(id, current.providers[id]))
-    const entries = allEntries.filter(entry => !existing.has(entry.provider))
+    const entries = this.directoryEntriesFor(this.store.current).filter(entry => !existing.has(entry.provider))
     if (entries.length === 0)
       return
     this.directoryHandle = this.ctx.llm.registerConfigurableProviders(entries)
-    this.directoryEntries = allEntries
+    this.directoryEntries = entries
   }
 
   private refreshDirectory(): void {
     if (this.directoryHandle === undefined)
       return
-    const current = this.store.current
-    const existing = new Set(this.ctx.llm.listConfigurableProviders().map(entry => entry.provider))
-    const entries = chatDirectoryEntries(id => providerRouteKey(id, current.providers[id]))
-      .filter(entry => !existing.has(entry.provider) || this.directoryEntries.some(existingEntry => existingEntry.provider === entry.provider))
-    this.directoryEntries = entries
+    const own = new Set(this.directoryEntries.map(entry => entry.provider))
+    const foreign = new Set(this.ctx.llm.listConfigurableProviders()
+      .filter(entry => !own.has(entry.provider))
+      .map(entry => entry.provider))
+    const entries = this.directoryEntriesFor(this.store.current).filter(entry => !foreign.has(entry.provider))
     this.directoryHandle.replace(entries)
+    this.directoryEntries = entries
   }
 
   private async importOfficialProfiles(): Promise<void> {
@@ -320,6 +360,45 @@ class ProviderRuntime {
   private credentialRefOf(providerId: string): string {
     const provider = this.store.current.providers[providerId]
     return provider?.apiKeyRef ?? defaultApiKeyRef(this.routeKeyOf(providerId))
+  }
+
+  private providerDefinition(providerId: string): CatalogProvider | undefined {
+    const catalog = providerOf(providerId)
+    if (catalog !== undefined)
+      return catalog
+    const custom = this.store.current.providers[providerId]?.customProvider
+    if (custom === undefined)
+      return undefined
+    return {
+      id: providerId,
+      name: custom.name,
+      description: custom.description ?? '',
+      enabled: true,
+      settings: {
+        sdkType: custom.sdkType,
+        supportResponsesApi: custom.sdkType === 'openai' || custom.sdkType === 'router',
+        showModelFetcher: true,
+        proxyUrl: {},
+      },
+    }
+  }
+
+  private providerNeedsApiKey(providerId: string): boolean {
+    if (isOAuthProviderId(providerId))
+      return false
+    const custom = this.store.current.providers[providerId]?.customProvider
+    return custom === undefined ? providerRequiresApiKey(providerId) : custom.sdkType !== 'ollama'
+  }
+
+  private async hasOAuthCredential(providerId: string): Promise<boolean> {
+    const routeKey = providerRouteKey(providerId, this.store.current.providers[providerId])
+    try {
+      const record = await this.ctx.credentials.describeRecord(oauthCredentialKey(routeKey) as CredentialKey)
+      return record.configured && record.kind === 'grant'
+    }
+    catch {
+      return false
+    }
   }
 
   async setProviderEnabled(providerId: string, enabled: boolean): Promise<ClientStateView> {
@@ -523,7 +602,7 @@ class ProviderRuntime {
   async syncChatProfile(providerId: string): Promise<void> {
     const state = this.store.current
     const providerState = state.providers[providerId]
-    const provider = providerOf(providerId)
+    const provider = this.providerDefinition(providerId)
     if (provider === undefined)
       return
     const routeKey = providerRouteKey(providerId, providerState)
@@ -532,11 +611,11 @@ class ProviderRuntime {
       await removePiAiProfile(this.ctx, routeKey)
       return
     }
-    if (!providerSupportsChat(providerId))
-      return
     if (providerAiProtocol(provider, providerState) === undefined)
       return
-    const ready = !providerRequiresApiKey(providerId) || await this.hasConfiguredCredential(providerId)
+    const ready = isOAuthProviderId(providerId)
+      ? await this.hasOAuthCredential(providerId)
+      : !this.providerNeedsApiKey(providerId) || await this.hasConfiguredCredential(providerId)
     if (!ready) {
       if (providerState?.imported !== true)
         await removePiAiProfile(this.ctx, routeKey)
@@ -654,10 +733,10 @@ class ProviderRuntime {
   }
 
   private async discoveryFor(providerId: string): Promise<{ baseURL: string, api: string, apiKey?: string }> {
-    const provider = providerOf(providerId)
+    const provider = this.providerDefinition(providerId)
     if (provider === undefined)
-      throw new Error('该服务商不是 LobeHub 目录中的服务商')
-    if (!providerSupportsChat(providerId))
+      throw new Error('未知服务商')
+    if (providerOf(providerId) !== undefined && !providerSupportsChat(providerId))
       throw new Error('该服务商不支持对话模型')
     const providerState = this.store.current.providers[providerId]
     const api = providerAiProtocol(provider, providerState)
@@ -667,10 +746,63 @@ class ProviderRuntime {
     const baseURL = configured !== undefined && configured.length > 0 ? configured : defaultBaseURL(providerId)
     if (baseURL === undefined)
       throw new Error('请先填写 API 代理地址')
-    const apiKey = providerRequiresApiKey(providerId) ? await this.resolvedApiKey(providerId) : undefined
-    if (providerRequiresApiKey(providerId) && (apiKey === undefined || apiKey.length === 0))
+    const apiKey = this.providerNeedsApiKey(providerId) ? await this.resolvedApiKey(providerId) : undefined
+    if (this.providerNeedsApiKey(providerId) && (apiKey === undefined || apiKey.length === 0))
       throw new Error('请先配置 API Key')
     return { baseURL, api, ...(apiKey === undefined ? {} : { apiKey }) }
+  }
+
+  async createCustomProvider(input: CreateCustomProviderInput): Promise<ClientStateView> {
+    await this.start()
+    const id = input.id.trim().toLowerCase()
+    if (!/^[\d_a-z-]+$/u.test(id))
+      throw new Error('服务商 ID 只能包含小写字母、数字、下划线和连字符')
+    if (providerOf(id) !== undefined || this.store.current.providers[id] !== undefined)
+      throw new Error('服务商 ID 已存在')
+    if (!['openai', 'anthropic', 'google', 'ollama', 'router'].includes(input.sdkType))
+      throw new Error('不支持的接口协议')
+    const baseURL = input.baseURL.trim()
+    let parsed: URL
+    try {
+      parsed = new URL(baseURL)
+    }
+    catch {
+      throw new Error('API 代理地址必须是合法 URL')
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+      throw new Error('API 代理地址必须使用 http(s)')
+    if (input.logo !== undefined && input.logo.trim().length > 0) {
+      try {
+        const logo = new URL(input.logo.trim())
+        if (logo.protocol !== 'http:' && logo.protocol !== 'https:')
+          throw new Error('logo')
+      }
+      catch {
+        throw new Error('服务商 Logo 必须是合法的 http(s) URL')
+      }
+    }
+    const routeKey = `lobe-custom-${id}`
+    const apiKeyRef = defaultApiKeyRef(routeKey)
+    await this.store.transact((draft) => {
+      draft.providers[id] = {
+        enabled: true,
+        routeKey,
+        apiKeyRef,
+        config: { baseURL },
+        customProvider: {
+          name: input.name?.trim() || id,
+          ...(input.description?.trim() ? { description: input.description.trim() } : {}),
+          ...(input.logo?.trim() ? { logo: input.logo.trim() } : {}),
+          sdkType: input.sdkType,
+        },
+        updatedAt: new Date().toISOString(),
+      }
+    })
+    if (input.apiKey !== undefined && input.apiKey.trim().length > 0)
+      await this.ctx.credentials.set(asCredentialRef(apiKeyRef), input.apiKey.trim())
+    this.refreshDirectory()
+    await this.syncChatProfile(id)
+    return this.clientState()
   }
 
   async checkProvider(providerId: string): Promise<ProviderCheckResult> {
@@ -729,6 +861,163 @@ class ProviderRuntime {
     return { ...(await this.clientState()), added: result, total: discovered.length }
   }
 
+  private oauthView(providerId: string, state: OAuthAttempt | undefined, signedIn: boolean, available: boolean): OAuthStatusView {
+    return {
+      providerId,
+      state: state?.state ?? 'idle',
+      signedIn,
+      available,
+      ...(state?.message === undefined ? {} : { message: state.message }),
+      ...(state?.url === undefined ? {} : { url: state.url }),
+      ...(state?.code === undefined ? {} : { code: state.code }),
+      ...(state?.prompt === undefined ? {} : { prompt: state.prompt }),
+      ...(state?.error === undefined ? {} : { error: state.error }),
+    }
+  }
+
+  private async oauthStatusOf(providerId: string): Promise<OAuthStatusView> {
+    if (!isOAuthProviderId(providerId))
+      throw new Error('该服务商不使用 OAuth 登录')
+    const routeKey = providerRouteKey(providerId, this.store.current.providers[providerId])
+    const attempt = oauthAttempts.get(providerId)
+    const signedIn = await this.hasOAuthCredential(providerId)
+    const authorization = this.ctx.get('authorization')
+    const available = authorization?.describe(oauthCredentialKey(routeKey) as CredentialKey) !== undefined
+    return this.oauthView(providerId, attempt, signedIn, available)
+  }
+
+  async oauthStatus(providerId: string): Promise<OAuthStatusView> {
+    await this.start()
+    return this.oauthStatusOf(providerId)
+  }
+
+  async oauthStart(providerId: string): Promise<OAuthStatusView> {
+    await this.start()
+    if (!isOAuthProviderId(providerId))
+      throw new Error('该服务商不使用 OAuth 登录')
+    const authorization = this.ctx.get('authorization')
+    if (authorization === undefined)
+      throw new Error('当前 DSH 实例没有可用的授权登录服务')
+    const routeKey = providerRouteKey(providerId, this.store.current.providers[providerId])
+    const key = oauthCredentialKey(routeKey) as CredentialKey
+    if (authorization.describe(key) === undefined)
+      throw new Error('当前 pi-ai 版本没有注册这个服务商的登录流程')
+    const previous = oauthAttempts.get(providerId)
+    if (previous !== undefined && (previous.state === 'running' || previous.state === 'prompt'))
+      return this.oauthStatusOf(providerId)
+    const attempt: OAuthAttempt = {
+      providerId,
+      routeKey,
+      controller: new AbortController(),
+      state: 'running',
+    }
+    oauthAttempts.set(providerId, attempt)
+    const interaction = {
+      notify: (notice: { message: string, url?: string, code?: string }) => {
+        attempt.message = notice.message
+        if (notice.url !== undefined)
+          attempt.url = notice.url
+        if (notice.code !== undefined)
+          attempt.code = notice.code
+      },
+      prompt: (prompt: AuthorizationPrompt) => new Promise<string>((resolve, reject) => {
+        attempt.state = 'prompt'
+        if (prompt.kind === 'select') {
+          attempt.prompt = {
+            kind: 'select',
+            message: prompt.message,
+            ...(prompt.options === undefined ? {} : { options: prompt.options.map(option => ({ id: option.id, label: option.label, ...(option.description === undefined ? {} : { description: option.description }) })) }),
+          }
+        }
+        else {
+          attempt.prompt = {
+            kind: prompt.kind,
+            message: prompt.message,
+            ...(prompt.placeholder === undefined ? {} : { placeholder: prompt.placeholder }),
+          }
+        }
+        attempt.resolvePrompt = (value) => {
+          attempt.prompt = undefined
+          attempt.resolvePrompt = undefined
+          attempt.rejectPrompt = undefined
+          attempt.state = 'running'
+          resolve(value)
+        }
+        attempt.rejectPrompt = (error) => {
+          attempt.prompt = undefined
+          attempt.resolvePrompt = undefined
+          attempt.rejectPrompt = undefined
+          reject(error)
+        }
+        prompt.signal?.addEventListener('abort', () => {
+          attempt.rejectPrompt?.(new Error('登录提示已取消'))
+        }, { once: true })
+      }),
+    }
+    void authorization.begin({ key, method: 'oauth', interaction, signal: attempt.controller.signal }).then(
+      () => {
+        attempt.state = 'authorized'
+        attempt.message = '登录成功'
+        attempt.prompt = undefined
+        void this.syncChatProfile(providerId).catch((error: unknown) => {
+          this.ctx.logger?.warn?.(`[dsh-unified-provider] 授权后同步模型配置失败：${error instanceof Error ? error.message : String(error)}`)
+        })
+      },
+      (error: unknown) => {
+        if (error instanceof Error && error.name === 'AuthorizationError' && error.message.includes('cancelled')) {
+          attempt.state = 'cancelled'
+        }
+        else if (attempt.controller.signal.aborted) {
+          attempt.state = 'cancelled'
+        }
+        else {
+          attempt.state = 'failed'
+          attempt.error = error instanceof Error ? error.message : String(error)
+        }
+        attempt.prompt = undefined
+      },
+    )
+    return this.oauthStatusOf(providerId)
+  }
+
+  async oauthAnswer(providerId: string, value: string): Promise<OAuthStatusView> {
+    await this.start()
+    const attempt = oauthAttempts.get(providerId)
+    if (attempt?.resolvePrompt === undefined)
+      throw new Error('当前没有等待输入的登录步骤')
+    attempt.resolvePrompt(value)
+    return this.oauthStatusOf(providerId)
+  }
+
+  async oauthCancel(providerId: string): Promise<OAuthStatusView> {
+    await this.start()
+    const attempt = oauthAttempts.get(providerId)
+    if (attempt !== undefined && (attempt.state === 'running' || attempt.state === 'prompt')) {
+      attempt.rejectPrompt?.(new Error('已取消登录'))
+      attempt.controller.abort(new Error('已取消登录'))
+      attempt.state = 'cancelled'
+      attempt.prompt = undefined
+    }
+    return this.oauthStatusOf(providerId)
+  }
+
+  async oauthSignOut(providerId: string): Promise<OAuthStatusView> {
+    await this.start()
+    if (!isOAuthProviderId(providerId))
+      throw new Error('该服务商不使用 OAuth 登录')
+    const routeKey = providerRouteKey(providerId, this.store.current.providers[providerId])
+    const key = oauthCredentialKey(routeKey) as CredentialKey
+    const attempt = oauthAttempts.get(providerId)
+    if (attempt !== undefined && (attempt.state === 'running' || attempt.state === 'prompt')) {
+      attempt.rejectPrompt?.(new Error('已断开登录'))
+      attempt.controller.abort(new Error('已断开登录'))
+    }
+    oauthAttempts.delete(providerId)
+    await this.ctx.credentials.deleteRecord(key)
+    await this.syncChatProfile(providerId)
+    return this.oauthStatusOf(providerId)
+  }
+
   async updateOfficialProfile(routeKey: string, profile: PiAiProviderProfile | null): Promise<void> {
     if (profile === null)
       await removePiAiProfile(this.ctx, routeKey)
@@ -780,6 +1069,24 @@ export const providers = defineService({
   },
   async deleteModel(providerId: string, modelId: string): Promise<ClientStateView> {
     return (await activeRuntime()).deleteModel(providerId, modelId)
+  },
+  async oauthStatus(providerId: string): Promise<OAuthStatusView> {
+    return (await activeRuntime()).oauthStatus(providerId)
+  },
+  async oauthStart(providerId: string): Promise<OAuthStatusView> {
+    return (await activeRuntime()).oauthStart(providerId)
+  },
+  async oauthAnswer(providerId: string, value: string): Promise<OAuthStatusView> {
+    return (await activeRuntime()).oauthAnswer(providerId, value)
+  },
+  async oauthCancel(providerId: string): Promise<OAuthStatusView> {
+    return (await activeRuntime()).oauthCancel(providerId)
+  },
+  async oauthSignOut(providerId: string): Promise<OAuthStatusView> {
+    return (await activeRuntime()).oauthSignOut(providerId)
+  },
+  async createCustomProvider(input: CreateCustomProviderInput): Promise<ClientStateView> {
+    return (await activeRuntime()).createCustomProvider(input)
   },
   async checkProvider(providerId: string): Promise<ProviderCheckResult> {
     return (await activeRuntime()).checkProvider(providerId)

@@ -5,9 +5,10 @@ import type { ClientTranslate } from '../locales'
 import { useEffect, useState } from 'react'
 import { setProviderEnabledRequest } from '../api'
 import { Button, IconChevronLeftOutlineRegular, IconLinkOutlineRegular, Switch, Tag } from '../components/official'
-import { providerModels, providerNeedsKey } from '../data'
+import { providerModels } from '../data'
 import { Alert } from './controls'
 import { ModelList } from './ModelList'
+import { OAuthPanel } from './OAuthPanel'
 import { ProviderLogo } from './provider-icons'
 import { ProviderConfigForm } from './ProviderConfigForm'
 
@@ -28,7 +29,12 @@ function customCatalogProvider(id: string, state: ProviderState | undefined): Ca
     name: state.customProvider.name,
     description: state.customProvider.description ?? '',
     enabled: true,
-    settings: { sdkType: state.customProvider.sdkType },
+    settings: {
+      sdkType: state.customProvider.sdkType,
+      supportResponsesApi: state.customProvider.sdkType === 'openai' || state.customProvider.sdkType === 'router',
+      showModelFetcher: true,
+      proxyUrl: {},
+    },
   }
 }
 
@@ -63,6 +69,7 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
   const codingPlan = providerId.toLowerCase().endsWith('codingplan')
   const providerURL = typeof provider.url === 'string' ? provider.url : undefined
   const canFetchModels = custom !== undefined || provider.settings?.showModelFetcher === true
+  const isOAuth = provider.settings?.authType === 'oauthDeviceFlow'
 
   async function toggle(enabledNext: boolean): Promise<void> {
     setBusy(true)
@@ -105,11 +112,9 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
         </header>
 
         {error !== null && <Alert>{error}</Alert>}
-        <ProviderConfigForm provider={provider} providerState={providerState} checkModels={models} credentials={credentials} t={t} onUpdated={onUpdated} />
-        {providerNeedsKey(provider) && (
-          <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.chatHint')}</p>
-        )}
-
+        {isOAuth
+          ? <OAuthPanel providerId={providerId} t={t} onUpdated={onUpdated} />
+          : <ProviderConfigForm provider={provider} providerState={providerState} checkModels={models} credentials={credentials} t={t} onUpdated={onUpdated} />}
         <div>
           <ModelList
             key={providerId}

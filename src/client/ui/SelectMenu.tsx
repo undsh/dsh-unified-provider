@@ -16,9 +16,10 @@ export interface SelectMenuProps {
   disabled?: boolean
   className?: string
   maxVisibleRows?: number
+  placeholder?: string
 }
 
-export function SelectMenu({ value, options, onChange, ariaLabel, disabled = false, className = '', maxVisibleRows = 10 }: SelectMenuProps): ReactElement {
+export function SelectMenu({ value, options, onChange, ariaLabel, disabled = false, className = '', maxVisibleRows = 10, placeholder }: SelectMenuProps): ReactElement {
   const [open, setOpen] = useState(false)
   const selected = options.find(option => option.value === value)
   const items = options.map(option => ({
@@ -51,7 +52,7 @@ export function SelectMenu({ value, options, onChange, ariaLabel, disabled = fal
           disabled={disabled}
           onClick={() => setOpen(current => !current)}
         >
-          <span className="min-w-0 truncate">{selected?.label ?? value}</span>
+          <span className={`min-w-0 truncate ${selected === undefined ? 'text-[var(--dsw-alias-label-tertiary)]' : ''}`}>{selected?.label ?? placeholder ?? value}</span>
           <IconChevronDownOutlineRegular size={14} />
         </button>
       )}

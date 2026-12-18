@@ -109,3 +109,25 @@ export async function postApiUnifiedProviderModelsFetch(body: Types.PostApiUnifi
   })
   return response.json() as Promise<Types.PostApiUnifiedProviderModelsFetchResponse>
 }
+
+/** @method post */
+export async function postApiUnifiedProviderProvidersCreate(body: Types.PostApiUnifiedProviderProvidersCreateBody, config?: RequestInit) {
+  const response = await fetch('/api/unified-provider/providers/create', {
+    headers: { 'Content-Type': 'application/json' },
+    method: 'post',
+    body: JSON.stringify(body),
+    ...config,
+  })
+  return response.json() as Promise<Types.PostApiUnifiedProviderProvidersCreateResponse>
+}
+
+/** @method post */
+export async function postApiUnifiedProviderProvidersOauth(body: Types.PostApiUnifiedProviderProvidersOauthBody, config?: RequestInit) {
+  const response = await fetch('/api/unified-provider/providers/oauth', {
+    headers: { 'Content-Type': 'application/json' },
+    method: 'post',
+    body: JSON.stringify(body),
+    ...config,
+  })
+  return response.json() as Promise<Types.PostApiUnifiedProviderProvidersOauthResponse>
+}

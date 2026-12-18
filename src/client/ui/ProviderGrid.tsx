@@ -38,7 +38,7 @@ function ProviderCard({ provider, t, busy, onSelect, onToggle }: {
           activate()
         }
       }}
-      className="group flex cursor-pointer flex-col gap-1.5 rounded-[var(--dsw-radius-xl)] border-[0.5px] border-[var(--dsw-alias-settings-card-stroke)] bg-[var(--dsw-alias-settings-card-fill)] px-3 py-1.5 text-left transition-colors hover:bg-[var(--dsw-alias-interactive-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dsw-alias-brand-primary)]"
+      className="group flex cursor-pointer flex-col gap-1.5 rounded-[var(--dsw-radius-xl)] border-[0.5px] border-[var(--dsw-alias-settings-card-stroke)] bg-[var(--dsw-alias-settings-card-fill)] px-3 py-3 text-left transition-colors hover:bg-[var(--dsw-alias-interactive-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dsw-alias-brand-primary)]"
     >
       <div className="flex items-center gap-2">
         <span className={`flex h-7 w-7 shrink-0 items-center justify-center ${!provider.enabled ? 'opacity-70' : ''}`}>
@@ -117,7 +117,7 @@ export function ProviderGrid({ catalog, data, t, busyProviderId, onSelect, onTog
         {title}
         <Tag tone="neutral">{list.length}</Tag>
       </h3>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-x-3 gap-y-6">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
         {list.map(provider => (
           <ProviderCard
             key={provider.id}

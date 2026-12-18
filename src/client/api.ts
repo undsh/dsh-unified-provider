@@ -9,7 +9,9 @@ import {
   postApiUnifiedProviderProvidersApiKey,
   postApiUnifiedProviderProvidersCheck,
   postApiUnifiedProviderProvidersConfig,
+  postApiUnifiedProviderProvidersCreate,
   postApiUnifiedProviderProvidersEnabled,
+  postApiUnifiedProviderProvidersOauth,
 } from './apis/index'
 
 export interface CatalogPayload {
@@ -38,6 +40,28 @@ export interface ProviderCheckResult {
 export interface ProviderFetchResult extends ClientStatePayload {
   added: number
   total: number
+}
+
+export interface OAuthStatusView {
+  providerId: string
+  state: 'idle' | 'running' | 'prompt' | 'authorized' | 'failed' | 'cancelled'
+  signedIn: boolean
+  available: boolean
+  message?: string
+  url?: string
+  code?: string
+  prompt?: { kind: 'text' | 'secret' | 'select', message: string, placeholder?: string, options?: readonly { id: string, label: string, description?: string }[] }
+  error?: string
+}
+
+export interface CreateCustomProviderInput {
+  id: string
+  name?: string
+  description?: string
+  logo?: string
+  sdkType: string
+  baseURL: string
+  apiKey?: string
 }
 
 function apiError(value: unknown): string | undefined {
@@ -95,4 +119,12 @@ export function checkProviderRequest(providerId: string): Promise<ProviderCheckR
 
 export function fetchProviderModelsRequest(providerId: string): Promise<ProviderFetchResult> {
   return readResult<ProviderFetchResult>(postApiUnifiedProviderModelsFetch({ providerId }))
+}
+
+export function createCustomProviderRequest(input: CreateCustomProviderInput): Promise<ClientStatePayload> {
+  return readResult<ClientStatePayload>(postApiUnifiedProviderProvidersCreate(input))
+}
+
+export function oauthRequest(providerId: string, action: 'status' | 'start' | 'answer' | 'cancel' | 'sign-out', value?: string): Promise<OAuthStatusView> {
+  return readResult<OAuthStatusView>(postApiUnifiedProviderProvidersOauth({ providerId, action, ...(value === undefined ? {} : { value }) }))
 }
