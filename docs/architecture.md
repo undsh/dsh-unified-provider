@@ -49,3 +49,9 @@ Status: agreed design, implementation in progress (2026-12-18).
 
 - Mapping LobeHub providers to pi-ai wire protocols and default base URLs for prefixed routes; special auth fields/OAuth; connectivity and model discovery implementation per provider.
 - Provider catalog default visibility is a template default, not user state: per-install enabled/model flags start from snapshot defaults and then evolve independently.
+
+## Service layer
+
+- Domain services live in `src/service` and export one `defineService` object each (`providers` in `src/service/providers.ts`). Shared types live in `src/service/providers.types.ts`.
+- The runtime class is private to the service module; server context comes from `getServerContext<Context>(server)` and mutable state/queues live in module scope, following `dsh-supermesh`.
+- Storage stays in `src/storage/state-store.ts`; static LobeHub policy/projection helpers live under `src/lib` and `src/utils`.

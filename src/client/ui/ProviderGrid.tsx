@@ -2,7 +2,8 @@ import type { ReactElement } from 'react'
 import type { CatalogProvider, ProviderState } from '../../types/provider'
 import type { CatalogPayload, ClientStatePayload } from '../api'
 import type { ClientTranslate } from '../locales'
-import { Switch, Tag } from '../components/official'
+import { useState } from 'react'
+import { IconSearchOutlineRegular, Input, Switch, Tag } from '../components/official'
 import { isProviderEnabled } from '../data'
 import { ProviderLogo } from './provider-icons'
 
@@ -102,16 +103,21 @@ export function ProviderGrid({ catalog, data, t, busyProviderId, onSelect, onTog
     })
   }
 
-  const enabled = providers.filter(provider => provider.enabled)
-  const disabledCustom = providers.filter(provider => !provider.enabled && !provider.builtin)
-  const disabledBuiltin = providers.filter(provider => !provider.enabled && provider.builtin)
+  const [query, setQuery] = useState('')
+  const normalizedQuery = query.trim().toLowerCase()
+  const visibleProviders = normalizedQuery.length === 0
+    ? providers
+    : providers.filter(provider => `${provider.name} ${provider.id} ${provider.description}`.toLowerCase().includes(normalizedQuery))
+  const enabled = visibleProviders.filter(provider => provider.enabled)
+  const disabledCustom = visibleProviders.filter(provider => !provider.enabled && !provider.builtin)
+  const disabledBuiltin = visibleProviders.filter(provider => !provider.enabled && provider.builtin)
   const section = (title: string, list: GridProvider[]): ReactElement => (
     <section className="flex min-w-0 flex-col gap-2.5">
       <h3 className="m-0 flex items-center gap-2 text-[13px] font-medium leading-[22px] text-[var(--dsw-alias-label-primary)]">
         {title}
         <Tag tone="neutral">{list.length}</Tag>
       </h3>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-x-3 gap-y-4">
         {list.map(provider => (
           <ProviderCard
             key={provider.id}
@@ -128,9 +134,20 @@ export function ProviderGrid({ catalog, data, t, busyProviderId, onSelect, onTog
 
   return (
     <div className="flex min-w-0 flex-col gap-7">
+      <Input
+        value={query}
+        onChange={event => setQuery(event.target.value)}
+        icon={<IconSearchOutlineRegular />}
+        placeholder={t('provider.searchProviders')}
+        aria-label={t('provider.searchProviders')}
+        className="w-full max-w-[360px]"
+      />
       {enabled.length > 0 && section(t('provider.sectionEnabled'), enabled)}
       {disabledCustom.length > 0 && section(t('provider.sectionCustom'), disabledCustom)}
       {disabledBuiltin.length > 0 && section(t('provider.sectionDisabled'), disabledBuiltin)}
+      {normalizedQuery.length > 0 && visibleProviders.length === 0 && (
+        <p className="m-0 text-[13px] leading-[22px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.searchEmpty')}</p>
+      )}
     </div>
   )
 }

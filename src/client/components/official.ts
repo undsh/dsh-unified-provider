@@ -1,6 +1,7 @@
 export {
   Button,
   Checkbox,
+  IconChevronDownOutlineRegular,
   IconChevronLeftOutlineRegular,
   IconEditOutlineRegular,
   IconLayersOutlineRegular,
@@ -10,6 +11,7 @@ export {
   IconRefreshOutlineRegular,
   IconSearchOutlineRegular,
   Input,
+  Menu,
   Modal,
   Pill,
   Switch,

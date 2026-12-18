@@ -2,8 +2,12 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { CredentialInfo, CredentialRef } from '@deepseek-ai/dsh-credentials'
 import type { LlmConfigurableProvider, LlmModelInfo } from '@deepseek-ai/dsh-llm'
 import type { PiAiModelProfile, PiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
-import type { CatalogModel, CatalogProvider, ProviderConfigState, UnifiedProviderState } from '../types/provider'
+import type { CatalogModel, CatalogProvider, ProviderConfigState, ProviderState, UnifiedProviderState } from '../types/provider'
+import type { ClientStateView, CredentialStateView, ProviderCheckResult, ProviderConfigPatch, ProviderFetchResult } from './providers.types'
+import { isDeepStrictEqual } from 'node:util'
+import { getServerContext } from 'dsh-h3/utils'
 import { catalogModels, catalogProviderIds, providerOf } from '../catalog/snapshot'
+import { defaultBaseURL, protocolForProvider, providerRequiresApiKey, providerSupportsChat } from '../lib/lobehub-adapters'
 import {
   buildChatProfile,
   chatDirectoryEntries,
@@ -11,41 +15,12 @@ import {
   readPiAiProfiles,
   removePiAiProfile,
   writePiAiProfile,
-} from './llm-profiles'
-import { defaultBaseURL, protocolForProvider, providerRequiresApiKey, providerSupportsChat } from './lobehub-adapters'
-import { providerModels } from './provider-models'
-import { defaultApiKeyRef, providerRouteKey, UnifiedStateStore } from './state-store'
-
-export interface CredentialStateView {
-  configured: boolean
-  writable: boolean
-  source?: string
-  masked?: string
-}
-
-export interface ClientStateView {
-  state: UnifiedProviderState
-  credentials: Record<string, CredentialStateView>
-}
-
-export interface ProviderCheckResult {
-  ok: boolean
-  error?: string
-}
-
-export interface ProviderFetchResult extends ClientStateView {
-  added: number
-  total: number
-}
-
-export interface ProviderConfigPatch {
-  baseURL?: string | null
-  checkModel?: string | null
-  fetchOnClient?: boolean | null
-  enableResponseApi?: boolean | null
-  headers?: Record<string, string> | null
-  [key: string]: unknown
-}
+} from '../lib/pi-ai-profiles'
+import { server } from '../server/index'
+import { defaultApiKeyRef, providerRouteKey, UnifiedStateStore } from '../storage/state-store'
+import { resolveUnifiedProviderStatePath } from '../utils/paths'
+import { providerModels } from '../utils/provider-models'
+import { defineService } from '../utils/service'
 
 interface ImportedRoute {
   profile: PiAiProviderProfile
@@ -90,12 +65,46 @@ function providerIdForImportedRoute(routeKey: string): string | undefined {
   return undefined
 }
 
-export class UnifiedProviderService {
+function comparableProvider(provider: ProviderState | undefined): unknown {
+  if (provider === undefined)
+    return undefined
+  const { updatedAt: _updatedAt, ...rest } = provider
+  return rest
+}
+
+function applyProfileModel(base: CatalogModel, profileModel: PiAiModelProfile): CatalogModel {
+  const next: CatalogModel = { ...base }
+  if (profileModel.name !== undefined)
+    next.displayName = profileModel.name
+  if (profileModel.contextWindow !== undefined)
+    next.contextWindowTokens = profileModel.contextWindow
+  if (profileModel.maxTokens !== undefined)
+    next.maxOutput = profileModel.maxTokens
+  if (profileModel.input !== undefined)
+    next.abilities = { ...(base.abilities ?? {}), vision: profileModel.input.includes('image') }
+  return next
+}
+
+function mergeProfiles(existing: PiAiProviderProfile | undefined, desired: PiAiProviderProfile): PiAiProviderProfile {
+  if (existing === undefined)
+    return desired
+  const existingModels = new Map((existing.models ?? []).map(model => [model.id, model]))
+  return {
+    ...existing,
+    ...desired,
+    models: desired.models?.map(model => ({ ...(existingModels.get(model.id) ?? {}), ...model })),
+  }
+}
+
+class ProviderRuntime {
   private readonly store: UnifiedStateStore
   private directoryHandle: { (): void, replace: (entries: readonly LlmConfigurableProvider[]) => void } | undefined
   private directoryEntries: LlmConfigurableProvider[] = []
   private startup: Promise<void> | undefined
   private disposed = false
+  private offSettings: (() => void) | undefined
+  private reconcileQueue: Promise<void> = Promise.resolve()
+  private knownProfileRoutes = new Set<string>()
 
   constructor(private readonly ctx: Context, statePath: string) {
     this.store = new UnifiedStateStore(statePath)
@@ -112,6 +121,8 @@ export class UnifiedProviderService {
 
   async dispose(): Promise<void> {
     this.disposed = true
+    this.offSettings?.()
+    this.offSettings = undefined
     this.directoryHandle?.()
     this.directoryHandle = undefined
   }
@@ -120,6 +131,28 @@ export class UnifiedProviderService {
     await this.store.load()
     await this.importOfficialProfiles()
     this.installDirectory()
+    this.knownProfileRoutes = new Set(Object.keys(readPiAiProfiles(this.ctx).profiles))
+    this.offSettings = this.ctx.on('settings/document-updated', (ns) => {
+      if (ns === 'llm-pi-ai')
+        this.scheduleReconcile()
+    })
+  }
+
+  private scheduleReconcile(): void {
+    this.reconcileQueue = this.reconcileQueue
+      .then(() => this.reconcileOfficialProfiles())
+      .catch((error: unknown) => {
+        this.ctx.logger?.warn?.(`[dsh-unified-provider] 同步 DSH 模型配置失败：${error instanceof Error ? error.message : String(error)}`)
+      })
+  }
+
+  private routeOwners(state: UnifiedProviderState): Map<string, string> {
+    const owners = new Map<string, string>()
+    for (const [providerId, providerState] of Object.entries(state.providers))
+      owners.set(providerRouteKey(providerId, providerState), providerId)
+    for (const imported of Object.values(state.importedProfiles))
+      owners.set(imported.routeKey, imported.providerId)
+    return owners
   }
 
   private installDirectory(): void {
@@ -149,7 +182,8 @@ export class UnifiedProviderService {
   private async importOfficialProfiles(): Promise<void> {
     const { profiles } = readPiAiProfiles(this.ctx)
     const state = this.store.current
-    const pendingRoutes = Object.keys(profiles).filter(routeKey => state.importedProfiles[routeKey] === undefined)
+    const owners = this.routeOwners(state)
+    const pendingRoutes = Object.keys(profiles).filter(routeKey => state.importedProfiles[routeKey] === undefined && !owners.has(routeKey))
     if (pendingRoutes.length === 0)
       return
     const imported: Record<string, ImportedRoute> = {}
@@ -349,6 +383,143 @@ export class UnifiedProviderService {
     }
   }
 
+  private async reconcileOfficialProfiles(): Promise<void> {
+    if (this.disposed)
+      return
+    await this.importOfficialProfiles()
+    const profiles = readPiAiProfiles(this.ctx).profiles
+    const owners = this.routeOwners(this.store.current)
+    const entries: Array<{
+      providerId: string
+      route: string
+      profile: PiAiProviderProfile
+      profileModelMap: Map<string, PiAiModelProfile>
+      enabledIds: Set<string>
+      resolved: LlmModelInfo[]
+      modelsKnown: boolean
+    }> = []
+    for (const [route, profile] of Object.entries(profiles)) {
+      const providerId = owners.get(route)
+      if (providerId === undefined)
+        continue
+      const profileModelMap = profileModels(profile)
+      let resolved: LlmModelInfo[] = []
+      let modelsKnown = profile.models !== undefined
+      let enabledIds = new Set(profileModelMap.keys())
+      if (!modelsKnown) {
+        try {
+          resolved = [...await this.ctx.llm.listModels(route)]
+          enabledIds = new Set(resolved.map(model => model.id))
+          modelsKnown = true
+        }
+        catch {
+          enabledIds = new Set<string>()
+        }
+      }
+      entries.push({ providerId, route, profile, profileModelMap, enabledIds, resolved, modelsKnown })
+    }
+    const before = new Set(this.knownProfileRoutes)
+    const after = new Set(Object.keys(profiles))
+    const now = new Date().toISOString()
+    await this.store.transact((draft) => {
+      for (const entry of entries) {
+        const previous = draft.providers[entry.providerId] ?? {}
+        const provider = providerOf(entry.providerId)
+        const overrides = { ...(previous.modelOverrides ?? {}) }
+        const customModels: Record<string, CatalogModel> = { ...(previous.customModels ?? {}) }
+
+        if (entry.modelsKnown) {
+          if (provider !== undefined) {
+            for (const model of catalogModels()) {
+              if (model.providerId !== entry.providerId || model.type !== 'chat')
+                continue
+              overrides[model.id] = { ...(overrides[model.id] ?? {}), enabled: entry.enabledIds.has(model.id) }
+            }
+          }
+          for (const [id, model] of Object.entries(customModels)) {
+            if (model.type === 'chat')
+              overrides[id] = { ...(overrides[id] ?? {}), enabled: entry.enabledIds.has(id) }
+          }
+        }
+
+        for (const [id, profileModel] of entry.profileModelMap) {
+          const baseCatalogModel = catalogModels().find(model => model.providerId === entry.providerId && model.id === id)
+          const resolvedModel = entry.resolved.find(model => model.id === id)
+          if (baseCatalogModel !== undefined) {
+            if (baseCatalogModel.type !== 'chat')
+              continue
+            const target = applyProfileModel(baseCatalogModel, profileModel)
+            if (!isDeepStrictEqual(target, baseCatalogModel)) {
+              customModels[id] = {
+                ...(customModels[id] ?? {}),
+                ...target,
+                providerId: entry.providerId,
+                source: customModels[id]?.source ?? 'builtin',
+              }
+            }
+            else if (customModels[id]?.source === 'builtin') {
+              delete customModels[id]
+            }
+          }
+          else {
+            const base = customModels[id] ?? modelCardFromInfo(entry.providerId, resolvedModel ?? { provider: entry.route, id, name: profileModel.name ?? id }, profileModel)
+            const target = applyProfileModel(base as CatalogModel, profileModel)
+            customModels[id] = {
+              ...target,
+              id,
+              providerId: entry.providerId,
+              type: 'chat',
+              source: typeof target.source === 'string' ? target.source : 'imported',
+            }
+          }
+        }
+
+        for (const resolvedModel of entry.resolved) {
+          if (catalogModels().some(model => model.providerId === entry.providerId && model.id === resolvedModel.id))
+            continue
+          if (customModels[resolvedModel.id] !== undefined)
+            continue
+          customModels[resolvedModel.id] = {
+            ...modelCardFromInfo(entry.providerId, resolvedModel, entry.profileModelMap.get(resolvedModel.id)),
+            source: 'imported',
+          }
+        }
+
+        const config: ProviderConfigState = { ...(previous.config ?? {}) }
+        if (typeof entry.profile.baseURL === 'string' && entry.profile.baseURL.length > 0)
+          config.baseURL = entry.profile.baseURL
+        else
+          delete config.baseURL
+        if (provider !== undefined && protocolForProvider(provider) === 'openai-completions')
+          config.enableResponseApi = entry.profile.api === 'openai-responses'
+        const apiKeyRef = entry.profile.apiKeyEnv ?? previous.apiKeyRef ?? defaultApiKeyRef(entry.route)
+        const next: ProviderState = {
+          ...previous,
+          enabled: true,
+          routeKey: entry.route,
+          apiKeyRef,
+          config,
+          modelOverrides: overrides,
+          customModels,
+        }
+        if (!isDeepStrictEqual(comparableProvider(previous), comparableProvider(next))) {
+          next.updatedAt = now
+          draft.providers[entry.providerId] = next
+        }
+      }
+
+      for (const route of before) {
+        if (after.has(route))
+          continue
+        const providerId = owners.get(route)
+        const previous = providerId === undefined ? undefined : draft.providers[providerId]
+        if (providerId !== undefined && previous !== undefined && previous.enabled === true)
+          draft.providers[providerId] = { ...previous, enabled: false, updatedAt: now }
+      }
+    })
+    this.knownProfileRoutes = after
+  }
+
   async syncChatProfile(providerId: string): Promise<void> {
     const state = this.store.current
     const providerState = state.providers[providerId]
@@ -357,17 +528,14 @@ export class UnifiedProviderService {
       return
     const routeKey = providerRouteKey(providerId, providerState)
     const enabled = providerState?.enabled ?? provider.enabled === true
-    if (!providerState?.imported && !enabled) {
+    if (!enabled) {
       await removePiAiProfile(this.ctx, routeKey)
       return
     }
-    if (!providerState?.imported && !enabled)
-      return
     if (!providerSupportsChat(providerId))
       return
-    if (protocolForProvider(provider) === undefined) {
+    if (providerAiProtocol(provider, providerState) === undefined)
       return
-    }
     const ready = !providerRequiresApiKey(providerId) || await this.hasConfiguredCredential(providerId)
     if (!ready) {
       if (providerState?.imported !== true)
@@ -378,9 +546,10 @@ export class UnifiedProviderService {
     if (profile === undefined)
       return
     const current = readPiAiProfiles(this.ctx).profiles[routeKey]
-    if (current !== undefined && JSON.stringify(current) === JSON.stringify(profile))
+    const merged = mergeProfiles(current, profile)
+    if (current !== undefined && isDeepStrictEqual(current, merged))
       return
-    await writePiAiProfile(this.ctx, routeKey, profile)
+    await writePiAiProfile(this.ctx, routeKey, merged)
   }
 
   async setModelEnabled(providerId: string, modelId: string, enabled: boolean): Promise<ClientStateView> {
@@ -571,3 +740,51 @@ export class UnifiedProviderService {
     return { providers: [...catalogProviderIds()].map(id => providerOf(id)).filter((provider): provider is CatalogProvider => provider !== undefined), models: [...catalogModels()] }
   }
 }
+
+let runtime: ProviderRuntime | undefined
+
+async function activeRuntime(): Promise<ProviderRuntime> {
+  if (runtime === undefined) {
+    runtime = new ProviderRuntime(getServerContext<Context>(server), resolveUnifiedProviderStatePath())
+  }
+  await runtime.start()
+  return runtime
+}
+
+export const providers = defineService({
+  async start(): Promise<() => Promise<void>> {
+    const current = await activeRuntime()
+    return async () => {
+      if (runtime === current)
+        runtime = undefined
+      await current.dispose()
+    }
+  },
+  async clientState(): Promise<ClientStateView> {
+    return (await activeRuntime()).clientState()
+  },
+  async setProviderEnabled(providerId: string, enabled: boolean): Promise<ClientStateView> {
+    return (await activeRuntime()).setProviderEnabled(providerId, enabled)
+  },
+  async updateProviderConfig(providerId: string, patch: ProviderConfigPatch): Promise<ClientStateView> {
+    return (await activeRuntime()).updateProviderConfig(providerId, patch)
+  },
+  async setProviderApiKey(providerId: string, value: string | null): Promise<ClientStateView> {
+    return (await activeRuntime()).setProviderApiKey(providerId, value)
+  },
+  async setModelEnabled(providerId: string, modelId: string, enabled: boolean): Promise<ClientStateView> {
+    return (await activeRuntime()).setModelEnabled(providerId, modelId, enabled)
+  },
+  async saveModel(providerId: string, modelId: string, patch: Partial<CatalogModel>, create: boolean): Promise<ClientStateView> {
+    return (await activeRuntime()).saveModel(providerId, modelId, patch, create)
+  },
+  async deleteModel(providerId: string, modelId: string): Promise<ClientStateView> {
+    return (await activeRuntime()).deleteModel(providerId, modelId)
+  },
+  async checkProvider(providerId: string): Promise<ProviderCheckResult> {
+    return (await activeRuntime()).checkProvider(providerId)
+  },
+  async fetchProviderModels(providerId: string): Promise<ProviderFetchResult> {
+    return (await activeRuntime()).fetchProviderModels(providerId)
+  },
+})

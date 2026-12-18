@@ -2,7 +2,6 @@
 import type { ConnectionTrustRequest } from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import type { H3Event } from 'h3'
-import type { UnifiedProviderService } from '../service/unified-provider'
 import { defineWebServer } from 'dsh-h3'
 import { getServerContext } from 'dsh-h3/utils'
 import { HTTPError } from 'h3'
@@ -17,10 +16,6 @@ import { updateProviderConfig } from './routes/provider.config'
 import { setProviderEnabled } from './routes/provider.enabled'
 import { getState } from './routes/state.get'
 
-export interface ServerOptions {
-  service: UnifiedProviderService
-}
-
 function trustRequest(event: H3Event): ConnectionTrustRequest {
   return {
     headers: event.req.headers,
@@ -30,7 +25,7 @@ function trustRequest(event: H3Event): ConnectionTrustRequest {
   }
 }
 
-export const server = defineWebServer<ServerOptions>((app) => {
+export const server = defineWebServer((app) => {
   app.use((event) => {
     const ctx = getServerContext(event)
     const admission = ctx.connection.admit(trustRequest(event))

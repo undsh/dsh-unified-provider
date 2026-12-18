@@ -1,6 +1,4 @@
 import type { CatalogSnapshot, LookupLabels } from '../../types/provider'
-import type { ServerOptions } from '../index'
-import { getServerOptions } from 'dsh-h3/utils'
 import { defineEventHandler } from 'h3'
 import { CATALOG, LABELS, SNAPSHOT_META } from '../../catalog/snapshot'
 
@@ -10,8 +8,7 @@ export interface CatalogPayload {
   meta: typeof SNAPSHOT_META
 }
 
-export const getCatalog = defineEventHandler((event): unknown => {
-  getServerOptions<ServerOptions>(event)
+export const getCatalog = defineEventHandler((): unknown => {
   return {
     snapshot: CATALOG as CatalogSnapshot,
     labels: LABELS as LookupLabels,

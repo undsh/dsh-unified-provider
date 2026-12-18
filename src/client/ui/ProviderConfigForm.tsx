@@ -6,7 +6,8 @@ import { useEffect, useState } from 'react'
 import { checkProviderRequest, setProviderApiKeyRequest, updateProviderConfigRequest } from '../api'
 import { Button, IconLinkOutlineRegular, Input, Switch, Tag } from '../components/official'
 import { providerNeedsKey } from '../data'
-import { Alert, SelectInput } from './controls'
+import { Alert } from './controls'
+import { SelectMenu } from './SelectMenu'
 
 export interface ProviderConfigFormProps {
   provider: CatalogProvider
@@ -269,15 +270,14 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
           <FieldLabel>{t('lobe.providerModels.config.checker.title')}</FieldLabel>
           <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">{t('provider.checkHint')}</p>
           <div className="flex flex-wrap items-center gap-2">
-            <SelectInput
-              aria-label={t('lobe.providerModels.config.checker.title')}
+            <SelectMenu
+              ariaLabel={t('lobe.providerModels.config.checker.title')}
               value={selectedCheckModel}
-              onChange={event => void saveConfigPatch({ checkModel: event.target.value }, null)}
+              options={checkOptions.map(model => ({ value: model.id, label: model.displayName || model.id }))}
+              onChange={value => void saveConfigPatch({ checkModel: value }, null)}
               disabled={busy !== null || checkStatus === 'checking'}
               className="min-w-0 flex-1"
-            >
-              {checkOptions.map(model => <option key={model.id} value={model.id}>{model.displayName || model.id}</option>)}
-            </SelectInput>
+            />
             <Button
               variant="outline"
               disabled={busy !== null || checkStatus === 'checking' || apiKey.trim().length > 0 || baseURLDirty || selectedCheckModel.length === 0}

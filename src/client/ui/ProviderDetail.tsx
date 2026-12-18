@@ -84,7 +84,7 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
         <Button variant="ghost" size="sm" icon={<IconChevronLeftOutlineRegular />} onClick={onBack}>{t('settings.back')}</Button>
       </div>
 
-      <div className="flex min-w-0 flex-col gap-3.5 rounded-[var(--dsw-radius-lg)] bg-[var(--dsw-alias-bg-module-platform)] px-4 py-3.5">
+      <div className="flex min-w-0 flex-col gap-6">
         <header className="flex flex-wrap items-start gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--dsw-radius-md)] bg-[var(--dsw-alias-settings-card-fill)]">
             <ProviderLogo id={providerId} size={32} />
@@ -110,7 +110,7 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
           <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.chatHint')}</p>
         )}
 
-        <div className="border-t-[0.5px] border-[var(--dsw-alias-border-l2)] pt-3.5">
+        <div>
           <ModelList
             key={providerId}
             providerId={providerId}

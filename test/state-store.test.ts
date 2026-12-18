@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { defaultApiKeyRef, providerRouteKey, UnifiedStateStore } from '../src/service/state-store'
+import { defaultApiKeyRef, providerRouteKey, UnifiedStateStore } from '../src/storage/state-store'
 
 const cleanups: Array<() => Promise<void>> = []
 

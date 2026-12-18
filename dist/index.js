@@ -1,10 +1,11 @@
 import { defineWebServer } from "dsh-h3";
-import { getServerContext, getServerOptions } from "dsh-h3/utils";
+import { getServerContext } from "dsh-h3/utils";
 import { HTTPError, defineEventHandler, readBody } from "h3";
-import { homedir } from "node:os";
+import { isDeepStrictEqual } from "node:util";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 // src/catalog/lobehub-catalog-meta.json
 var lobehub_catalog_meta_default = {
 	commit: "93383707733ffaa22c06ea45fe5288c7cd188776",
@@ -73252,152 +73253,14 @@ function modelsOf(providerId) {
 	return modelIndex.get(providerId) ?? [];
 }
 // src/server/routes/catalog.get.ts
-const getCatalog = defineEventHandler((event) => {
-	getServerOptions(event);
+const getCatalog = defineEventHandler(() => {
 	return {
 		snapshot: CATALOG,
 		labels: LABELS,
 		meta: SNAPSHOT_META
 	};
 });
-// src/server/validation.ts
-function isRecord$1(value) {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function requireRecord(value, label) {
-	if (!isRecord$1(value)) throw new HTTPError({
-		status: 400,
-		message: `请求体 ${label} 无效`
-	});
-	return value;
-}
-function requireString(value, label) {
-	if (typeof value !== "string" || value.length === 0) throw new HTTPError({
-		status: 400,
-		message: `${label} 必须是非空字符串`
-	});
-	return value;
-}
-function requireBoolean(value, label) {
-	if (typeof value !== "boolean") throw new HTTPError({
-		status: 400,
-		message: `${label} 必须是布尔值`
-	});
-	return value;
-}
-// src/server/routes/model.delete.ts
-const deleteModel = defineEventHandler(async (event) => {
-	const body = requireRecord(await readBody(event), "body");
-	const providerId = requireString(body.providerId, "providerId");
-	const modelId = requireString(body.modelId, "modelId");
-	const { service } = getServerOptions(event);
-	return service.deleteModel(providerId, modelId);
-});
-// src/server/routes/model.enabled.ts
-const setModelEnabled = defineEventHandler(async (event) => {
-	const body = requireRecord(await readBody(event), "body");
-	const providerId = requireString(body.providerId, "providerId");
-	const modelId = requireString(body.modelId, "modelId");
-	const enabled = requireBoolean(body.enabled, "enabled");
-	const { service } = getServerOptions(event);
-	return service.setModelEnabled(providerId, modelId, enabled);
-});
-// src/server/routes/model.fetch.ts
-const fetchModels = defineEventHandler(async (event) => {
-	const providerId = requireString(requireRecord(await readBody(event), "body").providerId, "providerId");
-	const { service } = getServerOptions(event);
-	try {
-		return await service.fetchProviderModels(providerId);
-	} catch (error) {
-		throw new HTTPError({
-			status: 400,
-			message: error instanceof Error ? error.message : String(error)
-		});
-	}
-});
-// src/server/routes/model.save.ts
-const saveModel = defineEventHandler(async (event) => {
-	const body = requireRecord(await readBody(event), "body");
-	const providerId = requireString(body.providerId, "providerId");
-	const modelId = requireString(body.modelId, "modelId");
-	const create = requireBoolean(body.create, "create");
-	const patch = requireRecord(body.patch, "patch");
-	const { service } = getServerOptions(event);
-	return service.saveModel(providerId, modelId, patch, create);
-});
-// src/server/routes/provider.api-key.ts
-const setProviderApiKey = defineEventHandler(async (event) => {
-	const body = requireRecord(await readBody(event), "body");
-	const providerId = requireString(body.providerId, "providerId");
-	if (body.value !== null && typeof body.value !== "string") throw new HTTPError({
-		status: 400,
-		message: "value 必须是字符串或 null"
-	});
-	const { service } = getServerOptions(event);
-	return service.setProviderApiKey(providerId, body.value);
-});
-// src/server/routes/provider.check.ts
-const checkProvider = defineEventHandler(async (event) => {
-	const providerId = requireString(requireRecord(await readBody(event), "body").providerId, "providerId");
-	const { service } = getServerOptions(event);
-	return service.checkProvider(providerId);
-});
-// src/server/routes/provider.config.ts
-const updateProviderConfig = defineEventHandler(async (event) => {
-	const body = requireRecord(await readBody(event), "body");
-	const providerId = requireString(body.providerId, "providerId");
-	const patch = requireRecord(body.patch, "patch");
-	const { service } = getServerOptions(event);
-	return service.updateProviderConfig(providerId, patch);
-});
-// src/server/routes/provider.enabled.ts
-const setProviderEnabled = defineEventHandler(async (event) => {
-	const body = requireRecord(await readBody(event), "body");
-	const providerId = requireString(body.providerId, "providerId");
-	const enabled = requireBoolean(body.enabled, "enabled");
-	const { service } = getServerOptions(event);
-	return service.setProviderEnabled(providerId, enabled);
-});
-// src/server/routes/state.get.ts
-const getState = defineEventHandler(async (event) => {
-	const { service } = getServerOptions(event);
-	return service.clientState();
-});
-// src/server/index.ts
-function trustRequest(event) {
-	return {
-		headers: event.req.headers,
-		method: event.req.method,
-		url: event.req.url,
-		...event.req.signal === void 0 ? {} : { signal: event.req.signal }
-	};
-}
-const server = defineWebServer((app) => {
-	app.use((event) => {
-		const admission = getServerContext(event).connection.admit(trustRequest(event));
-		if ("rejection" in admission) throw new HTTPError({
-			status: admission.rejection,
-			message: admission.rejection === 401 ? "请先登录 DSH" : "无法验证连接来源"
-		});
-	});
-	app.get("/api/unified-provider/catalog", getCatalog);
-	app.get("/api/unified-provider/state", getState);
-	app.post("/api/unified-provider/providers/enabled", setProviderEnabled);
-	app.post("/api/unified-provider/providers/config", updateProviderConfig);
-	app.post("/api/unified-provider/providers/api-key", setProviderApiKey);
-	app.post("/api/unified-provider/models/enabled", setModelEnabled);
-	app.post("/api/unified-provider/models/save", saveModel);
-	app.post("/api/unified-provider/models/delete", deleteModel);
-	app.post("/api/unified-provider/providers/check", checkProvider);
-	app.post("/api/unified-provider/models/fetch", fetchModels);
-});
-// src/service/paths.ts
-function resolveUnifiedProviderStatePath(env = process.env) {
-	const raw = env.DSH_HOME?.trim();
-	const base = raw === void 0 || raw === "" ? join(homedir(), ".dsh") : raw === "~" ? homedir() : raw.startsWith("~/") || raw.startsWith("~\\") ? join(homedir(), raw.slice(2)) : resolve(raw);
-	return join(base, "state", "unified-provider", "state.json");
-}
-// src/service/lobehub-adapters.ts
+// src/lib/lobehub-adapters.ts
 const PROVIDER_RUNTIME = {
 	ai21: {
 		"folder": "ai21",
@@ -73723,28 +73586,7 @@ function providerRequiresApiKey(providerId) {
 function providerSupportsChat(providerId) {
 	return modelsOf(providerId).some((model) => model.type === "chat");
 }
-// src/service/provider-models.ts
-function providerModels(providerId, userState) {
-	const models = /* @__PURE__ */ new Map();
-	for (const model of modelsOf(providerId)) models.set(model.id, model);
-	for (const model of Object.values(userState?.customModels ?? {})) if (models.has(model.id)) models.set(model.id, {
-		...models.get(model.id),
-		...model,
-		providerId
-	});
-	else models.set(model.id, {
-		...model,
-		providerId
-	});
-	return [...models.values()];
-}
-function isModelEnabled(providerState, model) {
-	return providerState?.modelOverrides?.[model.id]?.enabled ?? model.enabled ?? false;
-}
-function enabledModels(providerId, userState, type) {
-	return providerModels(providerId, userState).filter((model) => (type === void 0 || model.type === type) && isModelEnabled(userState, model));
-}
-// src/service/state-store.ts
+// src/storage/state-store.ts
 function emptyState(now = (/* @__PURE__ */ new Date()).toISOString()) {
 	return {
 		version: 1,
@@ -73754,18 +73596,18 @@ function emptyState(now = (/* @__PURE__ */ new Date()).toISOString()) {
 		updatedAt: now
 	};
 }
-function isRecord(value) {
+function isRecord$1(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function validateState(value) {
-	if (!isRecord(value) || value.version !== 1) throw new Error("Unified provider state has an unsupported version");
-	if (!isRecord(value.providers)) throw new Error("Unified provider state has no providers map");
-	if (!isRecord(value.importedProfiles)) throw new Error("Unified provider state has no importedProfiles map");
+	if (!isRecord$1(value) || value.version !== 1) throw new Error("Unified provider state has an unsupported version");
+	if (!isRecord$1(value.providers)) throw new Error("Unified provider state has no providers map");
+	if (!isRecord$1(value.importedProfiles)) throw new Error("Unified provider state has no importedProfiles map");
 	if (typeof value.createdAt !== "string" || typeof value.updatedAt !== "string") throw new Error("Unified provider state has no timestamps");
 	for (const [id, provider] of Object.entries(value.providers)) {
-		if (!isRecord(provider)) throw new Error(`Unified provider state for ${id} is not an object`);
-		if (provider.modelOverrides !== void 0 && !isRecord(provider.modelOverrides)) throw new Error(`Unified provider state for ${id} has an invalid modelOverrides map`);
-		if (provider.customModels !== void 0 && !isRecord(provider.customModels)) throw new Error(`Unified provider state for ${id} has an invalid customModels map`);
+		if (!isRecord$1(provider)) throw new Error(`Unified provider state for ${id} is not an object`);
+		if (provider.modelOverrides !== void 0 && !isRecord$1(provider.modelOverrides)) throw new Error(`Unified provider state for ${id} has an invalid modelOverrides map`);
+		if (provider.customModels !== void 0 && !isRecord$1(provider.customModels)) throw new Error(`Unified provider state for ${id} has an invalid customModels map`);
 	}
 }
 var UnifiedStateStore = class {
@@ -73783,7 +73625,7 @@ var UnifiedStateStore = class {
 			validateState(parsed);
 			this.state = parsed;
 		} catch (error) {
-			if ((isRecord(error) ? error.code : void 0) === "ENOENT") this.state = emptyState();
+			if ((isRecord$1(error) ? error.code : void 0) === "ENOENT") this.state = emptyState();
 			else throw new Error(`无法读取统一服务商状态：${error instanceof Error ? error.message : String(error)}`);
 		}
 		return this.state;
@@ -73829,7 +73671,28 @@ function defaultApiKeyRef(routeKey) {
 function providerRouteKey(providerId, provider) {
 	return provider?.routeKey ?? `lobe-${providerId}`;
 }
-// src/service/llm-profiles.ts
+// src/utils/provider-models.ts
+function providerModels(providerId, userState) {
+	const models = /* @__PURE__ */ new Map();
+	for (const model of modelsOf(providerId)) models.set(model.id, model);
+	for (const model of Object.values(userState?.customModels ?? {})) if (models.has(model.id)) models.set(model.id, {
+		...models.get(model.id),
+		...model,
+		providerId
+	});
+	else models.set(model.id, {
+		...model,
+		providerId
+	});
+	return [...models.values()];
+}
+function isModelEnabled(providerState, model) {
+	return providerState?.modelOverrides?.[model.id]?.enabled ?? model.enabled ?? false;
+}
+function enabledModels(providerId, userState, type) {
+	return providerModels(providerId, userState).filter((model) => (type === void 0 || model.type === type) && isModelEnabled(userState, model));
+}
+// src/lib/pi-ai-profiles.ts
 function descriptorFor(ctx) {
 	const settings = ctx.get("settings");
 	if (settings === void 0) return void 0;
@@ -73941,7 +73804,17 @@ function chatDirectoryEntries(routeKeyOf) {
 	}
 	return entries;
 }
-// src/service/unified-provider.ts
+// src/utils/paths.ts
+function resolveUnifiedProviderStatePath(env = process.env) {
+	const raw = env.DSH_HOME?.trim();
+	const base = raw === void 0 || raw === "" ? join(homedir(), ".dsh") : raw === "~" ? homedir() : raw.startsWith("~/") || raw.startsWith("~\\") ? join(homedir(), raw.slice(2)) : resolve(raw);
+	return join(base, "state", "unified-provider", "state.json");
+}
+// src/utils/service.ts
+function defineService(service) {
+	return service;
+}
+// src/service/providers.ts
 const apiKeyRefName = /^[A-Za-z_]\w*$/u;
 function asCredentialRef(value) {
 	if (!apiKeyRefName.test(value)) throw new Error(`无效的凭据引用：${value}`);
@@ -73969,13 +73842,44 @@ function providerIdForImportedRoute(routeKey) {
 	if (providerOf(routeKey) !== void 0) return routeKey;
 	if (routeKey.startsWith("lobe-") && providerOf(routeKey.slice(5)) !== void 0) return routeKey.slice(5);
 }
-var UnifiedProviderService = class {
+function comparableProvider(provider) {
+	if (provider === void 0) return void 0;
+	const { updatedAt: _updatedAt, ...rest } = provider;
+	return rest;
+}
+function applyProfileModel(base, profileModel) {
+	const next = { ...base };
+	if (profileModel.name !== void 0) next.displayName = profileModel.name;
+	if (profileModel.contextWindow !== void 0) next.contextWindowTokens = profileModel.contextWindow;
+	if (profileModel.maxTokens !== void 0) next.maxOutput = profileModel.maxTokens;
+	if (profileModel.input !== void 0) next.abilities = {
+		...base.abilities ?? {},
+		vision: profileModel.input.includes("image")
+	};
+	return next;
+}
+function mergeProfiles(existing, desired) {
+	if (existing === void 0) return desired;
+	const existingModels = new Map((existing.models ?? []).map((model) => [model.id, model]));
+	return {
+		...existing,
+		...desired,
+		models: desired.models?.map((model) => ({
+			...existingModels.get(model.id) ?? {},
+			...model
+		}))
+	};
+}
+var ProviderRuntime = class {
 	ctx;
 	store;
 	directoryHandle;
 	directoryEntries = [];
 	startup;
 	disposed = false;
+	offSettings;
+	reconcileQueue = Promise.resolve();
+	knownProfileRoutes = /* @__PURE__ */ new Set();
 	constructor(ctx, statePath) {
 		this.ctx = ctx;
 		this.store = new UnifiedStateStore(statePath);
@@ -73988,6 +73892,8 @@ var UnifiedProviderService = class {
 	}
 	async dispose() {
 		this.disposed = true;
+		this.offSettings?.();
+		this.offSettings = void 0;
 		this.directoryHandle?.();
 		this.directoryHandle = void 0;
 	}
@@ -73995,6 +73901,21 @@ var UnifiedProviderService = class {
 		await this.store.load();
 		await this.importOfficialProfiles();
 		this.installDirectory();
+		this.knownProfileRoutes = new Set(Object.keys(readPiAiProfiles(this.ctx).profiles));
+		this.offSettings = this.ctx.on("settings/document-updated", (ns) => {
+			if (ns === "llm-pi-ai") this.scheduleReconcile();
+		});
+	}
+	scheduleReconcile() {
+		this.reconcileQueue = this.reconcileQueue.then(() => this.reconcileOfficialProfiles()).catch((error) => {
+			this.ctx.logger?.warn?.(`[dsh-unified-provider] 同步 DSH 模型配置失败：${error instanceof Error ? error.message : String(error)}`);
+		});
+	}
+	routeOwners(state) {
+		const owners = /* @__PURE__ */ new Map();
+		for (const [providerId, providerState] of Object.entries(state.providers)) owners.set(providerRouteKey(providerId, providerState), providerId);
+		for (const imported of Object.values(state.importedProfiles)) owners.set(imported.routeKey, imported.providerId);
+		return owners;
 	}
 	installDirectory() {
 		if (this.directoryHandle !== void 0 || this.disposed) return;
@@ -74017,7 +73938,8 @@ var UnifiedProviderService = class {
 	async importOfficialProfiles() {
 		const { profiles } = readPiAiProfiles(this.ctx);
 		const state = this.store.current;
-		const pendingRoutes = Object.keys(profiles).filter((routeKey) => state.importedProfiles[routeKey] === void 0);
+		const owners = this.routeOwners(state);
+		const pendingRoutes = Object.keys(profiles).filter((routeKey) => state.importedProfiles[routeKey] === void 0 && !owners.has(routeKey));
 		if (pendingRoutes.length === 0) return;
 		const imported = {};
 		for (const routeKey of pendingRoutes) {
@@ -74213,19 +74135,137 @@ var UnifiedProviderService = class {
 			return false;
 		}
 	}
+	async reconcileOfficialProfiles() {
+		if (this.disposed) return;
+		await this.importOfficialProfiles();
+		const profiles = readPiAiProfiles(this.ctx).profiles;
+		const owners = this.routeOwners(this.store.current);
+		const entries = [];
+		for (const [route, profile] of Object.entries(profiles)) {
+			const providerId = owners.get(route);
+			if (providerId === void 0) continue;
+			const profileModelMap = profileModels(profile);
+			let resolved = [];
+			let modelsKnown = profile.models !== void 0;
+			let enabledIds = new Set(profileModelMap.keys());
+			if (!modelsKnown) try {
+				resolved = [...await this.ctx.llm.listModels(route)];
+				enabledIds = new Set(resolved.map((model) => model.id));
+				modelsKnown = true;
+			} catch {
+				enabledIds = /* @__PURE__ */ new Set();
+			}
+			entries.push({
+				providerId,
+				route,
+				profile,
+				profileModelMap,
+				enabledIds,
+				resolved,
+				modelsKnown
+			});
+		}
+		const before = new Set(this.knownProfileRoutes);
+		const after = new Set(Object.keys(profiles));
+		const now = (/* @__PURE__ */ new Date()).toISOString();
+		await this.store.transact((draft) => {
+			for (const entry of entries) {
+				const previous = draft.providers[entry.providerId] ?? {};
+				const provider = providerOf(entry.providerId);
+				const overrides = { ...previous.modelOverrides ?? {} };
+				const customModels = { ...previous.customModels ?? {} };
+				if (entry.modelsKnown) {
+					if (provider !== void 0) for (const model of catalogModels()) {
+						if (model.providerId !== entry.providerId || model.type !== "chat") continue;
+						overrides[model.id] = {
+							...overrides[model.id] ?? {},
+							enabled: entry.enabledIds.has(model.id)
+						};
+					}
+					for (const [id, model] of Object.entries(customModels)) if (model.type === "chat") overrides[id] = {
+						...overrides[id] ?? {},
+						enabled: entry.enabledIds.has(id)
+					};
+				}
+				for (const [id, profileModel] of entry.profileModelMap) {
+					const baseCatalogModel = catalogModels().find((model) => model.providerId === entry.providerId && model.id === id);
+					const resolvedModel = entry.resolved.find((model) => model.id === id);
+					if (baseCatalogModel !== void 0) {
+						if (baseCatalogModel.type !== "chat") continue;
+						const target = applyProfileModel(baseCatalogModel, profileModel);
+						if (!isDeepStrictEqual(target, baseCatalogModel)) customModels[id] = {
+							...customModels[id] ?? {},
+							...target,
+							providerId: entry.providerId,
+							source: customModels[id]?.source ?? "builtin"
+						};
+						else if (customModels[id]?.source === "builtin") delete customModels[id];
+					} else {
+						const target = applyProfileModel(customModels[id] ?? modelCardFromInfo(entry.providerId, resolvedModel ?? {
+							provider: entry.route,
+							id,
+							name: profileModel.name ?? id
+						}, profileModel), profileModel);
+						customModels[id] = {
+							...target,
+							id,
+							providerId: entry.providerId,
+							type: "chat",
+							source: typeof target.source === "string" ? target.source : "imported"
+						};
+					}
+				}
+				for (const resolvedModel of entry.resolved) {
+					if (catalogModels().some((model) => model.providerId === entry.providerId && model.id === resolvedModel.id)) continue;
+					if (customModels[resolvedModel.id] !== void 0) continue;
+					customModels[resolvedModel.id] = {
+						...modelCardFromInfo(entry.providerId, resolvedModel, entry.profileModelMap.get(resolvedModel.id)),
+						source: "imported"
+					};
+				}
+				const config = { ...previous.config ?? {} };
+				if (typeof entry.profile.baseURL === "string" && entry.profile.baseURL.length > 0) config.baseURL = entry.profile.baseURL;
+				else delete config.baseURL;
+				if (provider !== void 0 && protocolForProvider(provider) === "openai-completions") config.enableResponseApi = entry.profile.api === "openai-responses";
+				const apiKeyRef = entry.profile.apiKeyEnv ?? previous.apiKeyRef ?? defaultApiKeyRef(entry.route);
+				const next = {
+					...previous,
+					enabled: true,
+					routeKey: entry.route,
+					apiKeyRef,
+					config,
+					modelOverrides: overrides,
+					customModels
+				};
+				if (!isDeepStrictEqual(comparableProvider(previous), comparableProvider(next))) {
+					next.updatedAt = now;
+					draft.providers[entry.providerId] = next;
+				}
+			}
+			for (const route of before) {
+				if (after.has(route)) continue;
+				const providerId = owners.get(route);
+				const previous = providerId === void 0 ? void 0 : draft.providers[providerId];
+				if (providerId !== void 0 && previous !== void 0 && previous.enabled === true) draft.providers[providerId] = {
+					...previous,
+					enabled: false,
+					updatedAt: now
+				};
+			}
+		});
+		this.knownProfileRoutes = after;
+	}
 	async syncChatProfile(providerId) {
 		const providerState = this.store.current.providers[providerId];
 		const provider = providerOf(providerId);
 		if (provider === void 0) return;
 		const routeKey = providerRouteKey(providerId, providerState);
-		const enabled = providerState?.enabled ?? provider.enabled === true;
-		if (!providerState?.imported && !enabled) {
+		if (!(providerState?.enabled ?? provider.enabled === true)) {
 			await removePiAiProfile(this.ctx, routeKey);
 			return;
 		}
-		if (!providerState?.imported && !enabled) return;
 		if (!providerSupportsChat(providerId)) return;
-		if (protocolForProvider(provider) === void 0) return;
+		if (providerAiProtocol(provider, providerState) === void 0) return;
 		if (!(!providerRequiresApiKey(providerId) || await this.hasConfiguredCredential(providerId))) {
 			if (providerState?.imported !== true) await removePiAiProfile(this.ctx, routeKey);
 			return;
@@ -74233,8 +74273,9 @@ var UnifiedProviderService = class {
 		const profile = buildChatProfile(provider, providerState);
 		if (profile === void 0) return;
 		const current = readPiAiProfiles(this.ctx).profiles[routeKey];
-		if (current !== void 0 && JSON.stringify(current) === JSON.stringify(profile)) return;
-		await writePiAiProfile(this.ctx, routeKey, profile);
+		const merged = mergeProfiles(current, profile);
+		if (current !== void 0 && isDeepStrictEqual(current, merged)) return;
+		await writePiAiProfile(this.ctx, routeKey, merged);
 	}
 	async setModelEnabled(providerId, modelId, enabled) {
 		await this.start();
@@ -74418,6 +74459,168 @@ var UnifiedProviderService = class {
 		};
 	}
 };
+let runtime;
+async function activeRuntime() {
+	if (runtime === void 0) runtime = new ProviderRuntime(getServerContext(server), resolveUnifiedProviderStatePath());
+	await runtime.start();
+	return runtime;
+}
+const providers = defineService({
+	async start() {
+		const current = await activeRuntime();
+		return async () => {
+			if (runtime === current) runtime = void 0;
+			await current.dispose();
+		};
+	},
+	async clientState() {
+		return (await activeRuntime()).clientState();
+	},
+	async setProviderEnabled(providerId, enabled) {
+		return (await activeRuntime()).setProviderEnabled(providerId, enabled);
+	},
+	async updateProviderConfig(providerId, patch) {
+		return (await activeRuntime()).updateProviderConfig(providerId, patch);
+	},
+	async setProviderApiKey(providerId, value) {
+		return (await activeRuntime()).setProviderApiKey(providerId, value);
+	},
+	async setModelEnabled(providerId, modelId, enabled) {
+		return (await activeRuntime()).setModelEnabled(providerId, modelId, enabled);
+	},
+	async saveModel(providerId, modelId, patch, create) {
+		return (await activeRuntime()).saveModel(providerId, modelId, patch, create);
+	},
+	async deleteModel(providerId, modelId) {
+		return (await activeRuntime()).deleteModel(providerId, modelId);
+	},
+	async checkProvider(providerId) {
+		return (await activeRuntime()).checkProvider(providerId);
+	},
+	async fetchProviderModels(providerId) {
+		return (await activeRuntime()).fetchProviderModels(providerId);
+	}
+});
+// src/server/validation.ts
+function isRecord(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function requireRecord(value, label) {
+	if (!isRecord(value)) throw new HTTPError({
+		status: 400,
+		message: `请求体 ${label} 无效`
+	});
+	return value;
+}
+function requireString(value, label) {
+	if (typeof value !== "string" || value.length === 0) throw new HTTPError({
+		status: 400,
+		message: `${label} 必须是非空字符串`
+	});
+	return value;
+}
+function requireBoolean(value, label) {
+	if (typeof value !== "boolean") throw new HTTPError({
+		status: 400,
+		message: `${label} 必须是布尔值`
+	});
+	return value;
+}
+// src/server/routes/model.delete.ts
+const deleteModel = defineEventHandler(async (event) => {
+	const body = requireRecord(await readBody(event), "body");
+	const providerId = requireString(body.providerId, "providerId");
+	const modelId = requireString(body.modelId, "modelId");
+	return providers.deleteModel(providerId, modelId);
+});
+// src/server/routes/model.enabled.ts
+const setModelEnabled = defineEventHandler(async (event) => {
+	const body = requireRecord(await readBody(event), "body");
+	const providerId = requireString(body.providerId, "providerId");
+	const modelId = requireString(body.modelId, "modelId");
+	const enabled = requireBoolean(body.enabled, "enabled");
+	return providers.setModelEnabled(providerId, modelId, enabled);
+});
+// src/server/routes/model.fetch.ts
+const fetchModels = defineEventHandler(async (event) => {
+	const providerId = requireString(requireRecord(await readBody(event), "body").providerId, "providerId");
+	try {
+		return await providers.fetchProviderModels(providerId);
+	} catch (error) {
+		throw new HTTPError({
+			status: 400,
+			message: error instanceof Error ? error.message : String(error)
+		});
+	}
+});
+// src/server/routes/model.save.ts
+const saveModel = defineEventHandler(async (event) => {
+	const body = requireRecord(await readBody(event), "body");
+	const providerId = requireString(body.providerId, "providerId");
+	const modelId = requireString(body.modelId, "modelId");
+	const create = requireBoolean(body.create, "create");
+	const patch = requireRecord(body.patch, "patch");
+	return providers.saveModel(providerId, modelId, patch, create);
+});
+// src/server/routes/provider.api-key.ts
+const setProviderApiKey = defineEventHandler(async (event) => {
+	const body = requireRecord(await readBody(event), "body");
+	const providerId = requireString(body.providerId, "providerId");
+	if (body.value !== null && typeof body.value !== "string") throw new HTTPError({
+		status: 400,
+		message: "value 必须是字符串或 null"
+	});
+	return providers.setProviderApiKey(providerId, body.value);
+});
+// src/server/routes/provider.check.ts
+const checkProvider = defineEventHandler(async (event) => {
+	const providerId = requireString(requireRecord(await readBody(event), "body").providerId, "providerId");
+	return providers.checkProvider(providerId);
+});
+// src/server/routes/provider.config.ts
+const updateProviderConfig = defineEventHandler(async (event) => {
+	const body = requireRecord(await readBody(event), "body");
+	const providerId = requireString(body.providerId, "providerId");
+	const patch = requireRecord(body.patch, "patch");
+	return providers.updateProviderConfig(providerId, patch);
+});
+// src/server/routes/provider.enabled.ts
+const setProviderEnabled = defineEventHandler(async (event) => {
+	const body = requireRecord(await readBody(event), "body");
+	const providerId = requireString(body.providerId, "providerId");
+	const enabled = requireBoolean(body.enabled, "enabled");
+	return providers.setProviderEnabled(providerId, enabled);
+});
+// src/server/routes/state.get.ts
+const getState = defineEventHandler(async () => providers.clientState());
+// src/server/index.ts
+function trustRequest(event) {
+	return {
+		headers: event.req.headers,
+		method: event.req.method,
+		url: event.req.url,
+		...event.req.signal === void 0 ? {} : { signal: event.req.signal }
+	};
+}
+const server = defineWebServer((app) => {
+	app.use((event) => {
+		const admission = getServerContext(event).connection.admit(trustRequest(event));
+		if ("rejection" in admission) throw new HTTPError({
+			status: admission.rejection,
+			message: admission.rejection === 401 ? "请先登录 DSH" : "无法验证连接来源"
+		});
+	});
+	app.get("/api/unified-provider/catalog", getCatalog);
+	app.get("/api/unified-provider/state", getState);
+	app.post("/api/unified-provider/providers/enabled", setProviderEnabled);
+	app.post("/api/unified-provider/providers/config", updateProviderConfig);
+	app.post("/api/unified-provider/providers/api-key", setProviderApiKey);
+	app.post("/api/unified-provider/models/enabled", setModelEnabled);
+	app.post("/api/unified-provider/models/save", saveModel);
+	app.post("/api/unified-provider/models/delete", deleteModel);
+	app.post("/api/unified-provider/providers/check", checkProvider);
+	app.post("/api/unified-provider/models/fetch", fetchModels);
+});
 // src/index.ts
 const name = "dsh-unified-provider";
 const inject = [
@@ -74428,18 +74631,10 @@ const inject = [
 	"settings",
 	"credentials"
 ];
-function apply(ctx) {
-	const service = new UnifiedProviderService(ctx, resolveUnifiedProviderStatePath());
-	ctx.effect(() => {
-		const started = service.start();
-		started.catch((error) => {
-			ctx.logger.warn?.(`[dsh-unified-provider] 初始化失败：${error instanceof Error ? error.message : String(error)}`);
-		});
-		return async () => {
-			await started.catch(() => void 0);
-			await service.dispose();
-		};
+async function apply(ctx) {
+	await ctx.effect(() => server(ctx), "dsh-unified-provider:routes");
+	await ctx.effect(async () => {
+		return await providers.start();
 	}, "dsh-unified-provider:service");
-	ctx.effect(() => server(ctx, { service }), "dsh-unified-provider:routes");
 }
 export { apply, inject, name };

@@ -1,11 +1,7 @@
-import type { ClientStateView } from '../../service/unified-provider'
-import type { ServerOptions } from '../index'
-import { getServerOptions } from 'dsh-h3/utils'
+import type { ClientStateView } from '../../service/providers.types'
 import { defineEventHandler } from 'h3'
+import { providers } from '../../service/providers'
 
 export interface StatePayload extends ClientStateView {}
 
-export const getState = defineEventHandler(async (event): Promise<unknown> => {
-  const { service } = getServerOptions<ServerOptions>(event)
-  return service.clientState()
-})
+export const getState = defineEventHandler(async (): Promise<unknown> => providers.clientState())

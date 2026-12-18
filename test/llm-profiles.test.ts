@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { providerOf } from '../src/catalog/snapshot'
-import { buildChatProfile, chatDirectoryEntries } from '../src/service/llm-profiles'
+import { buildChatProfile, chatDirectoryEntries } from '../src/lib/pi-ai-profiles'
 
 describe('pi-ai chat profile projection', () => {
   it('builds an OpenAI chat profile with its enabled chat models', () => {

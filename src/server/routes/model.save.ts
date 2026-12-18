@@ -1,7 +1,6 @@
 import type { CatalogModel } from '../../types/provider'
-import type { ServerOptions } from '../index'
-import { getServerOptions } from 'dsh-h3/utils'
 import { defineEventHandler, readBody } from 'h3'
+import { providers } from '../../service/providers'
 import { requireBoolean, requireRecord, requireString } from '../validation'
 
 export const saveModel = defineEventHandler(async (event): Promise<unknown> => {
@@ -10,6 +9,5 @@ export const saveModel = defineEventHandler(async (event): Promise<unknown> => {
   const modelId = requireString(body.modelId, 'modelId')
   const create = requireBoolean(body.create, 'create')
   const patch = requireRecord(body.patch, 'patch') as Partial<CatalogModel>
-  const { service } = getServerOptions<ServerOptions>(event)
-  return service.saveModel(providerId, modelId, patch, create)
+  return providers.saveModel(providerId, modelId, patch, create)
 })

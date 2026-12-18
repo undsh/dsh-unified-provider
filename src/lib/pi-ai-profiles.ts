@@ -3,9 +3,9 @@ import type { LlmConfigurableProvider } from '@deepseek-ai/dsh-llm'
 import type { PiAiModelProfile, PiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
 import type { CatalogModel, CatalogProvider, ProviderState } from '../types/provider'
 import { catalogProviderIds, providerOf } from '../catalog/snapshot'
+import { defaultApiKeyRef, providerRouteKey } from '../storage/state-store'
+import { enabledModels } from '../utils/provider-models'
 import { defaultBaseURL, protocolForProvider, providerSupportsChat } from './lobehub-adapters'
-import { enabledModels } from './provider-models'
-import { defaultApiKeyRef, providerRouteKey } from './state-store'
 
 export interface SettingsProfileRead {
   profiles: Record<string, PiAiProviderProfile>

@@ -19,7 +19,8 @@ import {
   Tag,
 } from '../components/official'
 import { isModelEnabled } from '../data'
-import { Alert, SelectInput } from './controls'
+import { Alert } from './controls'
+import { SelectMenu } from './SelectMenu'
 
 const MODEL_TAB_KEYS = ['all', 'chat', 'image', 'video', 'embedding', 'asr', 'tts', 'text2music', 'decision'] as const
 const TAB_LABELS: Record<string, Parameters<ClientTranslate>[0]> = {
@@ -188,33 +189,40 @@ function ModelEditor({ providerId, model, builtin, t, onCancel, onSaved, onDelet
       onClose={onCancel}
       title={create ? t('provider.createCustom') : t('provider.modelEditTitle')}
       closeLabel={t('action.close')}
-      contentClassName="flex flex-col gap-3.5"
+      className="w-[min(560px,100%)]!"
       footer={footer}
     >
-      {error !== null && <Alert>{error}</Alert>}
-      <Field label={t('provider.modelId')}>
-        <Input value={id} onChange={event => setId(event.target.value)} disabled={!create || busy} placeholder="gpt-4o" />
-      </Field>
-      <Field label={t('provider.modelName')}>
-        <Input value={displayName} onChange={event => setDisplayName(event.target.value)} disabled={busy} />
-      </Field>
-      <Field label={t('provider.modelType')}>
-        <SelectInput value={type} onChange={event => setType(event.target.value)} disabled={busy}>
-          {EDITABLE_TYPES.map(value => <option key={value} value={value}>{typeLabel(t, value)}</option>)}
-        </SelectInput>
-      </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label={t('provider.modelContext')}>
-          <Input inputMode="numeric" value={context} onChange={event => setContext(event.target.value)} disabled={busy} placeholder="128000" />
+      <div className="flex flex-col gap-3.5">
+        {error !== null && <Alert>{error}</Alert>}
+        <Field label={t('provider.modelId')}>
+          <Input value={id} onChange={event => setId(event.target.value)} disabled={!create || busy} placeholder="gpt-4o" />
         </Field>
-        <Field label={t('provider.modelMaxOutput')}>
-          <Input inputMode="numeric" value={maxOutput} onChange={event => setMaxOutput(event.target.value)} disabled={busy} placeholder="8192" />
+        <Field label={t('provider.modelName')}>
+          <Input value={displayName} onChange={event => setDisplayName(event.target.value)} disabled={busy} />
         </Field>
-      </div>
-      <div className="flex flex-col gap-2">
-        <Checkbox checked={abilities.vision === true} onChange={checked => updateAbility('vision', checked)} disabled={busy} label={t('provider.modelVisionLabel')} />
-        <Checkbox checked={abilities.reasoning === true} onChange={checked => updateAbility('reasoning', checked)} disabled={busy} label={t('provider.modelReasoningLabel')} />
-        <Checkbox checked={abilities.functionCall === true} onChange={checked => updateAbility('functionCall', checked)} disabled={busy} label={t('provider.modelFunctionCallLabel')} />
+        <Field label={t('provider.modelType')}>
+          <SelectMenu
+            value={type}
+            options={EDITABLE_TYPES.map(value => ({ value, label: typeLabel(t, value) }))}
+            onChange={setType}
+            ariaLabel={t('provider.modelType')}
+            disabled={busy}
+            className="w-full"
+          />
+        </Field>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3">
+          <Field label={t('provider.modelContext')}>
+            <Input inputMode="numeric" value={context} onChange={event => setContext(event.target.value)} disabled={busy} placeholder="128000" />
+          </Field>
+          <Field label={t('provider.modelMaxOutput')}>
+            <Input inputMode="numeric" value={maxOutput} onChange={event => setMaxOutput(event.target.value)} disabled={busy} placeholder="8192" />
+          </Field>
+        </div>
+        <div className="flex flex-col gap-2">
+          <Checkbox checked={abilities.vision === true} onChange={checked => updateAbility('vision', checked)} disabled={busy} label={t('provider.modelVisionLabel')} />
+          <Checkbox checked={abilities.reasoning === true} onChange={checked => updateAbility('reasoning', checked)} disabled={busy} label={t('provider.modelReasoningLabel')} />
+          <Checkbox checked={abilities.functionCall === true} onChange={checked => updateAbility('functionCall', checked)} disabled={busy} label={t('provider.modelFunctionCallLabel')} />
+        </div>
       </div>
     </Modal>
   )
@@ -310,7 +318,7 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
     const capabilities = abilityList(t, model)
     const context = formatTokens(model.contextWindowTokens)
     return (
-      <div key={model.id} className="flex items-center gap-3 rounded-[var(--dsw-radius-lg)] border-[0.5px] border-[var(--dsw-alias-border-l4)] py-1.5 pl-3 pr-1.5">
+      <div key={model.id} className="flex items-center gap-3 rounded-[var(--dsw-radius-lg)] border-[0.5px] border-[var(--dsw-alias-border-l4)] py-1.5 pl-3 pr-3">
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="truncate text-[13px] font-medium leading-5 text-[var(--dsw-alias-label-primary)]">{model.displayName || model.id}</span>
