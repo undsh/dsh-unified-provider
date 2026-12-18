@@ -44,7 +44,6 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
   const needsKey = providerNeedsKey(provider)
   const configuredBaseURL = typeof config.baseURL === 'string' ? config.baseURL : ''
   const defaultBaseURL = typeof provider.defaultBaseURL === 'string' ? provider.defaultBaseURL : ''
-  const effectiveBaseURL = configuredBaseURL.length > 0 ? configuredBaseURL : defaultBaseURL
   const settings = provider.settings ?? {}
   const showProxy = settings.proxyUrl !== undefined && settings.proxyUrl !== false
   const supportResponses = settings.supportResponsesApi === true
@@ -61,15 +60,15 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
   }
 
   useEffect(() => {
-    setBaseURL(effectiveBaseURL)
-  }, [provider.id, effectiveBaseURL])
+    setBaseURL(configuredBaseURL)
+  }, [provider.id, configuredBaseURL])
 
   useEffect(() => {
     setApiKey('')
     setCheckStatus('idle')
   }, [provider.id])
 
-  const baseURLDirty = baseURL.trim() !== effectiveBaseURL
+  const baseURLDirty = baseURL.trim() !== configuredBaseURL
 
   async function saveApiKey(): Promise<void> {
     const value = apiKey.trim()

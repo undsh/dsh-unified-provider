@@ -90,3 +90,7 @@ Remaining unchanged OPEN items: native session use of the 270 non-chat models; n
 - Model-list “获取模型列表” button now keeps its label and width while fetching (only the icon becomes a spinner); measured bounding box before/after clicked: `{x:852,y:630,width:114,height:28}` both times.
 - NearToken account card's `断开连接` button moved from below the balance to the right side of the top account row, per user screenshot.
 - Gates after these last fixes: tsc clean; ESLint clean; unit tests 4 files / 17 passed; real-DSH Chromium E2E 4/4 passed in 20.69 s; isolated bundle rebuilt with publint clean.
+
+## Correction (2026-12-18T17:42+08:00): default URL is a placeholder, not a saved value
+
+After reviewing the live UI, the user clarified that LobeHub shows the default URL as an input **placeholder**, not as a prefilled value. The provider config form now keeps the input value equal to `config.baseURL` only (empty when unconfigured), while `provider.defaultBaseURL` is rendered as its placeholder and still used as the effective endpoint by the host when no config baseURL exists. `baseURLDirty` compares against `config.baseURL`, so an untouched unconfigured field is not dirty and does not require saving. Live check on a cleared OpenCode Go provider: input value `""`, placeholder `"https://opencode.ai/zen/go/v1"`, no `必须包含 http(s)://` hint, fetch button unchanged; no console errors. The previous paragraphs in this file that say 'prefill' describe the rejected intermediate approach and are superseded by this correction.
