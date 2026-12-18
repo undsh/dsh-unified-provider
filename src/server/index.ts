@@ -6,16 +6,20 @@ import { defineWebServer } from 'dsh-h3'
 import { getServerContext } from 'dsh-h3/utils'
 import { HTTPError } from 'h3'
 import { getCatalog } from './routes/catalog.get'
+import { clearRemoteModels } from './routes/model.clear-remote'
 import { deleteModel } from './routes/model.delete'
 import { setModelEnabled } from './routes/model.enabled'
 import { fetchModels } from './routes/model.fetch'
+import { resetModels } from './routes/model.reset'
 import { saveModel } from './routes/model.save'
 import { setProviderApiKey } from './routes/provider.api-key'
 import { checkProvider } from './routes/provider.check'
 import { updateProviderConfig } from './routes/provider.config'
 import { createCustomProvider } from './routes/provider.create'
+import { deleteCustomProvider } from './routes/provider.delete'
 import { setProviderEnabled } from './routes/provider.enabled'
 import { oauthAction } from './routes/provider.oauth'
+import { updateCustomProvider } from './routes/provider.update'
 import { getState } from './routes/state.get'
 
 function trustRequest(event: H3Event): ConnectionTrustRequest {
@@ -50,6 +54,10 @@ export const server = defineWebServer((app) => {
   app.post('/api/unified-provider/models/delete', deleteModel)
   app.post('/api/unified-provider/providers/check', checkProvider)
   app.post('/api/unified-provider/models/fetch', fetchModels)
+  app.post('/api/unified-provider/models/reset', resetModels)
+  app.post('/api/unified-provider/models/clear-remote', clearRemoteModels)
   app.post('/api/unified-provider/providers/create', createCustomProvider)
   app.post('/api/unified-provider/providers/oauth', oauthAction)
+  app.post('/api/unified-provider/providers/update', updateCustomProvider)
+  app.post('/api/unified-provider/providers/delete', deleteCustomProvider)
 })

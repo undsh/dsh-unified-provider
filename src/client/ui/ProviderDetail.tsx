@@ -4,9 +4,10 @@ import type { CatalogPayload, ClientStatePayload, CredentialView } from '../api'
 import type { ClientTranslate } from '../locales'
 import { useEffect, useState } from 'react'
 import { setProviderEnabledRequest } from '../api'
-import { Button, IconChevronLeftOutlineRegular, IconLinkOutlineRegular, Switch, Tag } from '../components/official'
+import { Button, IconChevronLeftOutlineRegular, IconLinkOutlineRegular, IconSettingsOutlineRegular, Switch, Tag } from '../components/official'
 import { providerModels } from '../data'
 import { Alert } from './controls'
+import { EditCustomProviderModal } from './EditCustomProviderModal'
 import { ModelList } from './ModelList'
 import { OAuthPanel } from './OAuthPanel'
 import { ProviderLogo } from './provider-icons'
@@ -45,6 +46,7 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
   const provider = builtin ?? custom
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [editOpen, setEditOpen] = useState(false)
 
   useEffect(() => {
     setError(null)
@@ -100,6 +102,9 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="m-0 text-[16px] font-medium leading-6 text-[var(--dsw-alias-label-primary)]">{provider.name}</h2>
               {codingPlan && <Tag tone="info">Coding Plan</Tag>}
+              {custom !== undefined && (
+                <Button variant="ghost" size="sm" icon={<IconSettingsOutlineRegular />} aria-label={t('provider.editTitle')} title={t('provider.editTitle')} onClick={() => setEditOpen(true)} />
+              )}
               {providerURL !== undefined && providerURL.length > 0 && (
                 <a href={providerURL} target="_blank" rel="noreferrer" aria-label={provider.name} className="inline-flex text-[var(--dsw-alias-label-tertiary)] hover:text-[var(--dsw-alias-label-primary)]">
                   <IconLinkOutlineRegular size={16} />
@@ -128,6 +133,23 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
           />
         </div>
       </div>
+      {editOpen && providerState?.customProvider !== undefined && (
+        <EditCustomProviderModal
+          providerId={providerId}
+          initial={providerState.customProvider}
+          t={t}
+          onCancel={() => setEditOpen(false)}
+          onUpdated={(next) => {
+            onUpdated(next)
+            setEditOpen(false)
+          }}
+          onDeleted={(next) => {
+            onUpdated(next)
+            setEditOpen(false)
+            onBack()
+          }}
+        />
+      )}
     </div>
   )
 }

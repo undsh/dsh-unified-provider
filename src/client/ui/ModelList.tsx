@@ -3,16 +3,18 @@ import type { CatalogModel, ProviderState } from '../../types/provider'
 import type { ClientStatePayload } from '../api'
 import type { ClientTranslate } from '../locales'
 import { useEffect, useMemo, useState } from 'react'
-import { deleteModelRequest, fetchProviderModelsRequest, saveModelRequest, setModelEnabledRequest } from '../api'
+import { clearRemoteModelsRequest, deleteModelRequest, fetchProviderModelsRequest, resetModelsRequest, saveModelRequest, setModelEnabledRequest } from '../api'
 import {
   Button,
   Checkbox,
   IconEditOutlineRegular,
+  IconEllipsisOutlineRegular,
   IconLoadingOutlineRegular,
   IconPlusOutlineRegular,
   IconRefreshOutlineRegular,
   IconSearchOutlineRegular,
   Input,
+  Menu,
   Modal,
   Pill,
   Switch,
@@ -232,6 +234,9 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
   const [showAllDisabled, setShowAllDisabled] = useState(false)
   const [fetching, setFetching] = useState(false)
   const [fetchMessage, setFetchMessage] = useState<string | null>(null)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [confirmAction, setConfirmAction] = useState<'reset' | 'clear' | null>(null)
+  const [actionBusy, setActionBusy] = useState(false)
 
   const counts = useMemo(() => {
     const result: Record<string, number> = { all: models.length }
@@ -279,6 +284,21 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
 
   function closeEditor(): void {
     setEditing(null)
+  }
+
+  async function runModelAction(action: 'reset' | 'clear'): Promise<void> {
+    setActionBusy(true)
+    setError(null)
+    try {
+      onUpdated(action === 'reset' ? await resetModelsRequest(providerId) : await clearRemoteModelsRequest(providerId))
+      setConfirmAction(null)
+    }
+    catch (cause) {
+      setError(t('provider.modelActionFail', { message: cause instanceof Error ? cause.message : String(cause) }))
+    }
+    finally {
+      setActionBusy(false)
+    }
   }
 
   async function fetchModels(): Promise<void> {
@@ -338,6 +358,12 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
     )
   }
 
+  const hasRemoteModels = models.some(model => model.source === 'remote')
+  const menuItems = [
+    ...(hasRemoteModels ? [{ id: 'clear', label: t('lobe.providerModels.list.fetcher.clear') }] : []),
+    { id: 'reset', label: t('lobe.providerModels.list.resetAll.title'), danger: true },
+  ]
+
   const enabledHeading = t('provider.modelEnabled')
   const disabledHeading = t('provider.modelDisabled')
   const isAllDisabled = filtered.length > 0 && enabledInTab.length === 0
@@ -346,6 +372,19 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
     <section className="flex flex-col gap-3">
       {error !== null && <Alert>{error}</Alert>}
       {fetchMessage !== null && <Alert tone="success">{fetchMessage}</Alert>}
+      {confirmAction !== null && (
+        <div className="flex flex-wrap items-center gap-2 rounded-[10px] border-[0.5px] border-[var(--dsw-alias-border-l2)] px-3 py-2">
+          <span className="mr-auto text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">
+            {confirmAction === 'reset' ? t('lobe.providerModels.list.resetAll.conform') : t('provider.clearRemoteConfirm')}
+          </span>
+          <Button variant="ghost" size="sm" disabled={actionBusy} onClick={() => void runModelAction(confirmAction)}>
+            {t('action.done')}
+          </Button>
+          <Button variant="ghost" size="sm" disabled={actionBusy} onClick={() => setConfirmAction(null)}>
+            {t('action.cancel')}
+          </Button>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="mr-auto text-[14px] font-medium leading-[22px] text-[var(--dsw-alias-label-primary)]">{t('provider.models')}</h3>
         <Input
@@ -367,6 +406,28 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
           </Button>
         )}
         <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular />} onClick={() => setEditing({ id: '' })}>{t('provider.addModel')}</Button>
+        <Menu
+          open={moreOpen}
+          items={menuItems}
+          onSelect={(id) => {
+            setMoreOpen(false)
+            setConfirmAction(id as 'reset' | 'clear')
+          }}
+          onClose={() => setMoreOpen(false)}
+          portal
+          side="bottom"
+          anchor={(
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<IconEllipsisOutlineRegular />}
+              aria-label={t('provider.modelActions')}
+              title={t('provider.modelActions')}
+              disabled={actionBusy}
+              onClick={() => setMoreOpen(open => !open)}
+            />
+          )}
+        />
       </div>
 
       {!searching && (

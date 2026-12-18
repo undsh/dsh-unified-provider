@@ -59,3 +59,10 @@ export interface OAuthStatusView {
   prompt?: OAuthPromptView
   error?: string
 }
+
+export interface UpdateCustomProviderInput {
+  name?: string
+  description?: string | null
+  logo?: string | null
+  sdkType?: string
+}

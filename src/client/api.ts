@@ -2,16 +2,20 @@ import type { CatalogSnapshot, LookupLabels, UnifiedProviderState } from '../typ
 import {
   getApiUnifiedProviderCatalog,
   getApiUnifiedProviderState,
+  postApiUnifiedProviderModelsClearRemote,
   postApiUnifiedProviderModelsDelete,
   postApiUnifiedProviderModelsEnabled,
   postApiUnifiedProviderModelsFetch,
+  postApiUnifiedProviderModelsReset,
   postApiUnifiedProviderModelsSave,
   postApiUnifiedProviderProvidersApiKey,
   postApiUnifiedProviderProvidersCheck,
   postApiUnifiedProviderProvidersConfig,
   postApiUnifiedProviderProvidersCreate,
+  postApiUnifiedProviderProvidersDelete,
   postApiUnifiedProviderProvidersEnabled,
   postApiUnifiedProviderProvidersOauth,
+  postApiUnifiedProviderProvidersUpdate,
 } from './apis/index'
 
 export interface CatalogPayload {
@@ -52,6 +56,13 @@ export interface OAuthStatusView {
   code?: string
   prompt?: { kind: 'text' | 'secret' | 'select', message: string, placeholder?: string, options?: readonly { id: string, label: string, description?: string }[] }
   error?: string
+}
+
+export interface UpdateCustomProviderInput {
+  name?: string
+  description?: string | null
+  logo?: string | null
+  sdkType?: string
 }
 
 export interface CreateCustomProviderInput {
@@ -121,8 +132,24 @@ export function fetchProviderModelsRequest(providerId: string): Promise<Provider
   return readResult<ProviderFetchResult>(postApiUnifiedProviderModelsFetch({ providerId }))
 }
 
+export function clearRemoteModelsRequest(providerId: string): Promise<ClientStatePayload> {
+  return readResult<ClientStatePayload>(postApiUnifiedProviderModelsClearRemote({ providerId }))
+}
+
+export function resetModelsRequest(providerId: string): Promise<ClientStatePayload> {
+  return readResult<ClientStatePayload>(postApiUnifiedProviderModelsReset({ providerId }))
+}
+
 export function createCustomProviderRequest(input: CreateCustomProviderInput): Promise<ClientStatePayload> {
   return readResult<ClientStatePayload>(postApiUnifiedProviderProvidersCreate(input))
+}
+
+export function updateCustomProviderRequest(providerId: string, patch: UpdateCustomProviderInput): Promise<ClientStatePayload> {
+  return readResult<ClientStatePayload>(postApiUnifiedProviderProvidersUpdate({ providerId, ...patch }))
+}
+
+export function deleteCustomProviderRequest(providerId: string): Promise<ClientStatePayload> {
+  return readResult<ClientStatePayload>(postApiUnifiedProviderProvidersDelete({ providerId }))
 }
 
 export function oauthRequest(providerId: string, action: 'status' | 'start' | 'answer' | 'cancel' | 'sign-out', value?: string): Promise<OAuthStatusView> {

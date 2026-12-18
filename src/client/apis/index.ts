@@ -111,6 +111,28 @@ export async function postApiUnifiedProviderModelsFetch(body: Types.PostApiUnifi
 }
 
 /** @method post */
+export async function postApiUnifiedProviderModelsReset(body: Types.PostApiUnifiedProviderModelsResetBody, config?: RequestInit) {
+  const response = await fetch('/api/unified-provider/models/reset', {
+    headers: { 'Content-Type': 'application/json' },
+    method: 'post',
+    body: JSON.stringify(body),
+    ...config,
+  })
+  return response.json() as Promise<Types.PostApiUnifiedProviderModelsResetResponse>
+}
+
+/** @method post */
+export async function postApiUnifiedProviderModelsClearRemote(body: Types.PostApiUnifiedProviderModelsClearRemoteBody, config?: RequestInit) {
+  const response = await fetch('/api/unified-provider/models/clear-remote', {
+    headers: { 'Content-Type': 'application/json' },
+    method: 'post',
+    body: JSON.stringify(body),
+    ...config,
+  })
+  return response.json() as Promise<Types.PostApiUnifiedProviderModelsClearRemoteResponse>
+}
+
+/** @method post */
 export async function postApiUnifiedProviderProvidersCreate(body: Types.PostApiUnifiedProviderProvidersCreateBody, config?: RequestInit) {
   const response = await fetch('/api/unified-provider/providers/create', {
     headers: { 'Content-Type': 'application/json' },
@@ -130,4 +152,26 @@ export async function postApiUnifiedProviderProvidersOauth(body: Types.PostApiUn
     ...config,
   })
   return response.json() as Promise<Types.PostApiUnifiedProviderProvidersOauthResponse>
+}
+
+/** @method post */
+export async function postApiUnifiedProviderProvidersUpdate(body: Types.PostApiUnifiedProviderProvidersUpdateBody, config?: RequestInit) {
+  const response = await fetch('/api/unified-provider/providers/update', {
+    headers: { 'Content-Type': 'application/json' },
+    method: 'post',
+    body: JSON.stringify(body),
+    ...config,
+  })
+  return response.json() as Promise<Types.PostApiUnifiedProviderProvidersUpdateResponse>
+}
+
+/** @method post */
+export async function postApiUnifiedProviderProvidersDelete(body: Types.PostApiUnifiedProviderProvidersDeleteBody, config?: RequestInit) {
+  const response = await fetch('/api/unified-provider/providers/delete', {
+    headers: { 'Content-Type': 'application/json' },
+    method: 'post',
+    body: JSON.stringify(body),
+    ...config,
+  })
+  return response.json() as Promise<Types.PostApiUnifiedProviderProvidersDeleteResponse>
 }

@@ -74488,6 +74488,94 @@ var ProviderRuntime = class {
 			...apiKey === void 0 ? {} : { apiKey }
 		};
 	}
+	async updateCustomProvider(providerId, patch) {
+		await this.start();
+		const previous = this.store.current.providers[providerId];
+		if (previous?.customProvider === void 0) throw new Error("只能编辑自定义服务商");
+		if (patch.sdkType !== void 0 && ![
+			"openai",
+			"anthropic",
+			"google",
+			"ollama",
+			"router"
+		].includes(patch.sdkType)) throw new Error("不支持的接口协议");
+		if (patch.logo !== void 0 && patch.logo !== null && patch.logo.trim().length > 0) try {
+			const parsed = new URL(patch.logo.trim());
+			if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("logo");
+		} catch {
+			throw new Error("服务商 Logo 必须是合法的 http(s) URL");
+		}
+		const nextCustom = {
+			...previous.customProvider,
+			...patch.name === void 0 ? {} : { name: patch.name.trim() || previous.customProvider.name },
+			...patch.description === void 0 ? {} : { description: patch.description === null ? void 0 : patch.description.trim() || void 0 },
+			...patch.logo === void 0 ? {} : { logo: patch.logo === null ? void 0 : patch.logo.trim() || void 0 },
+			...patch.sdkType === void 0 ? {} : { sdkType: patch.sdkType }
+		};
+		await this.store.transact((draft) => {
+			const current = draft.providers[providerId];
+			if (current === void 0) return;
+			draft.providers[providerId] = {
+				...current,
+				customProvider: nextCustom,
+				updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+			};
+		});
+		this.refreshDirectory();
+		await this.syncChatProfile(providerId);
+		return this.clientState();
+	}
+	async deleteCustomProvider(providerId) {
+		await this.start();
+		const previous = this.store.current.providers[providerId];
+		if (previous?.customProvider === void 0) throw new Error("只能删除自定义服务商");
+		const routeKey = providerRouteKey(providerId, previous);
+		await removePiAiProfile(this.ctx, routeKey);
+		if (previous.apiKeyRef !== void 0) try {
+			await this.ctx.credentials.unset(asCredentialRef(previous.apiKeyRef));
+		} catch {}
+		await this.store.transact((draft) => {
+			delete draft.providers[providerId];
+			for (const [key, imported] of Object.entries(draft.importedProfiles)) if (imported.routeKey === routeKey || imported.providerId === providerId) delete draft.importedProfiles[key];
+		});
+		this.refreshDirectory();
+		return this.clientState();
+	}
+	async clearRemoteModels(providerId) {
+		await this.start();
+		await this.store.transact((draft) => {
+			const previous = draft.providers[providerId] ?? {};
+			const customModels = { ...previous.customModels ?? {} };
+			const modelOverrides = { ...previous.modelOverrides ?? {} };
+			for (const [id, model] of Object.entries(customModels)) {
+				if (model.source !== "remote") continue;
+				delete customModels[id];
+				delete modelOverrides[id];
+			}
+			draft.providers[providerId] = {
+				...previous,
+				customModels: Object.keys(customModels).length === 0 ? void 0 : customModels,
+				modelOverrides,
+				updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+			};
+		});
+		await this.syncChatProfile(providerId);
+		return this.clientState();
+	}
+	async resetModels(providerId) {
+		await this.start();
+		await this.store.transact((draft) => {
+			const previous = draft.providers[providerId] ?? {};
+			draft.providers[providerId] = {
+				...previous,
+				customModels: void 0,
+				modelOverrides: void 0,
+				updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+			};
+		});
+		await this.syncChatProfile(providerId);
+		return this.clientState();
+	}
 	async createCustomProvider(input) {
 		await this.start();
 		const id = input.id.trim().toLowerCase();
@@ -74796,6 +74884,18 @@ const providers = defineService({
 	async createCustomProvider(input) {
 		return (await activeRuntime()).createCustomProvider(input);
 	},
+	async clearRemoteModels(providerId) {
+		return (await activeRuntime()).clearRemoteModels(providerId);
+	},
+	async updateCustomProvider(providerId, patch) {
+		return (await activeRuntime()).updateCustomProvider(providerId, patch);
+	},
+	async deleteCustomProvider(providerId) {
+		return (await activeRuntime()).deleteCustomProvider(providerId);
+	},
+	async resetModels(providerId) {
+		return (await activeRuntime()).resetModels(providerId);
+	},
 	async checkProvider(providerId) {
 		return (await activeRuntime()).checkProvider(providerId);
 	},
@@ -74828,6 +74928,11 @@ function requireBoolean(value, label) {
 	});
 	return value;
 }
+// src/server/routes/model.clear-remote.ts
+const clearRemoteModels = defineEventHandler(async (event) => {
+	const providerId = requireString(requireRecord(await readBody(event), "body").providerId, "providerId");
+	return providers.clearRemoteModels(providerId);
+});
 // src/server/routes/model.delete.ts
 const deleteModel = defineEventHandler(async (event) => {
 	const body = requireRecord(await readBody(event), "body");
@@ -74854,6 +74959,11 @@ const fetchModels = defineEventHandler(async (event) => {
 			message: error instanceof Error ? error.message : String(error)
 		});
 	}
+});
+// src/server/routes/model.reset.ts
+const resetModels = defineEventHandler(async (event) => {
+	const providerId = requireString(requireRecord(await readBody(event), "body").providerId, "providerId");
+	return providers.resetModels(providerId);
 });
 // src/server/routes/model.save.ts
 const saveModel = defineEventHandler(async (event) => {
@@ -74907,6 +75017,18 @@ const createCustomProvider = defineEventHandler(async (event) => {
 		});
 	}
 });
+// src/server/routes/provider.delete.ts
+const deleteCustomProvider = defineEventHandler(async (event) => {
+	const providerId = requireString(requireRecord(await readBody(event), "body").providerId, "providerId");
+	try {
+		return await providers.deleteCustomProvider(providerId);
+	} catch (error) {
+		throw new HTTPError({
+			status: 400,
+			message: error instanceof Error ? error.message : String(error)
+		});
+	}
+});
 // src/server/routes/provider.enabled.ts
 const setProviderEnabled = defineEventHandler(async (event) => {
 	const body = requireRecord(await readBody(event), "body");
@@ -74947,6 +75069,33 @@ const oauthAction = defineEventHandler(async (event) => {
 		});
 	}
 });
+// src/server/routes/provider.update.ts
+const updateCustomProvider = defineEventHandler(async (event) => {
+	const body = requireRecord(await readBody(event), "body");
+	const providerId = requireString(body.providerId, "providerId");
+	if (body.description !== void 0 && body.description !== null && typeof body.description !== "string") throw new HTTPError({
+		status: 400,
+		message: "description 必须是字符串或 null"
+	});
+	if (body.logo !== void 0 && body.logo !== null && typeof body.logo !== "string") throw new HTTPError({
+		status: 400,
+		message: "logo 必须是字符串或 null"
+	});
+	const input = {
+		...body.name === void 0 ? {} : { name: requireString(body.name, "name") },
+		...body.description === void 0 ? {} : { description: body.description },
+		...body.logo === void 0 ? {} : { logo: body.logo },
+		...body.sdkType === void 0 ? {} : { sdkType: requireString(body.sdkType, "sdkType") }
+	};
+	try {
+		return await providers.updateCustomProvider(providerId, input);
+	} catch (error) {
+		throw new HTTPError({
+			status: 400,
+			message: error instanceof Error ? error.message : String(error)
+		});
+	}
+});
 // src/server/routes/state.get.ts
 const getState = defineEventHandler(async () => providers.clientState());
 // src/server/index.ts
@@ -74976,8 +75125,12 @@ const server = defineWebServer((app) => {
 	app.post("/api/unified-provider/models/delete", deleteModel);
 	app.post("/api/unified-provider/providers/check", checkProvider);
 	app.post("/api/unified-provider/models/fetch", fetchModels);
+	app.post("/api/unified-provider/models/reset", resetModels);
+	app.post("/api/unified-provider/models/clear-remote", clearRemoteModels);
 	app.post("/api/unified-provider/providers/create", createCustomProvider);
 	app.post("/api/unified-provider/providers/oauth", oauthAction);
+	app.post("/api/unified-provider/providers/update", updateCustomProvider);
+	app.post("/api/unified-provider/providers/delete", deleteCustomProvider);
 });
 // src/index.ts
 const name = "dsh-unified-provider";

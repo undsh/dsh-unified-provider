@@ -5,7 +5,7 @@ import type { LlmConfigurableProvider, LlmModelInfo } from '@deepseek-ai/dsh-llm
 import type { PiAiModelProfile, PiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
 import type {} from '@deepseek-ai/dsh-settings'
 import type { CatalogModel, CatalogProvider, ProviderConfigState, ProviderState, UnifiedProviderState } from '../types/provider'
-import type { ClientStateView, CreateCustomProviderInput, CredentialStateView, OAuthPromptView, OAuthStatusView, ProviderCheckResult, ProviderConfigPatch, ProviderFetchResult } from './providers.types'
+import type { ClientStateView, CreateCustomProviderInput, CredentialStateView, OAuthPromptView, OAuthStatusView, ProviderCheckResult, ProviderConfigPatch, ProviderFetchResult, UpdateCustomProviderInput } from './providers.types'
 import { isDeepStrictEqual } from 'node:util'
 import { getServerContext } from 'dsh-h3/utils'
 import { catalogModels, catalogProviderIds, providerOf } from '../catalog/snapshot'
@@ -752,6 +752,109 @@ class ProviderRuntime {
     return { baseURL, api, ...(apiKey === undefined ? {} : { apiKey }) }
   }
 
+  async updateCustomProvider(providerId: string, patch: UpdateCustomProviderInput): Promise<ClientStateView> {
+    await this.start()
+    const previous = this.store.current.providers[providerId]
+    if (previous?.customProvider === undefined)
+      throw new Error('只能编辑自定义服务商')
+    if (patch.sdkType !== undefined && !['openai', 'anthropic', 'google', 'ollama', 'router'].includes(patch.sdkType))
+      throw new Error('不支持的接口协议')
+    if (patch.logo !== undefined && patch.logo !== null && patch.logo.trim().length > 0) {
+      try {
+        const parsed = new URL(patch.logo.trim())
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+          throw new Error('logo')
+      }
+      catch {
+        throw new Error('服务商 Logo 必须是合法的 http(s) URL')
+      }
+    }
+    const nextCustom = {
+      ...previous.customProvider,
+      ...(patch.name === undefined ? {} : { name: patch.name.trim() || previous.customProvider.name }),
+      ...(patch.description === undefined ? {} : { description: patch.description === null ? undefined : patch.description.trim() || undefined }),
+      ...(patch.logo === undefined ? {} : { logo: patch.logo === null ? undefined : patch.logo.trim() || undefined }),
+      ...(patch.sdkType === undefined ? {} : { sdkType: patch.sdkType }),
+    }
+    await this.store.transact((draft) => {
+      const current = draft.providers[providerId]
+      if (current === undefined)
+        return
+      draft.providers[providerId] = {
+        ...current,
+        customProvider: nextCustom,
+        updatedAt: new Date().toISOString(),
+      }
+    })
+    this.refreshDirectory()
+    await this.syncChatProfile(providerId)
+    return this.clientState()
+  }
+
+  async deleteCustomProvider(providerId: string): Promise<ClientStateView> {
+    await this.start()
+    const previous = this.store.current.providers[providerId]
+    if (previous?.customProvider === undefined)
+      throw new Error('只能删除自定义服务商')
+    const routeKey = providerRouteKey(providerId, previous)
+    await removePiAiProfile(this.ctx, routeKey)
+    if (previous.apiKeyRef !== undefined) {
+      try {
+        await this.ctx.credentials.unset(asCredentialRef(previous.apiKeyRef))
+      }
+      catch {
+        // A credential supplied by the environment is not ours to remove.
+      }
+    }
+    await this.store.transact((draft) => {
+      delete draft.providers[providerId]
+      for (const [key, imported] of Object.entries(draft.importedProfiles)) {
+        if (imported.routeKey === routeKey || imported.providerId === providerId)
+          delete draft.importedProfiles[key]
+      }
+    })
+    this.refreshDirectory()
+    return this.clientState()
+  }
+
+  async clearRemoteModels(providerId: string): Promise<ClientStateView> {
+    await this.start()
+    await this.store.transact((draft) => {
+      const previous = draft.providers[providerId] ?? {}
+      const customModels = { ...(previous.customModels ?? {}) }
+      const modelOverrides = { ...(previous.modelOverrides ?? {}) }
+      for (const [id, model] of Object.entries(customModels)) {
+        if (model.source !== 'remote')
+          continue
+        delete customModels[id]
+        delete modelOverrides[id]
+      }
+      draft.providers[providerId] = {
+        ...previous,
+        customModels: Object.keys(customModels).length === 0 ? undefined : customModels,
+        modelOverrides,
+        updatedAt: new Date().toISOString(),
+      }
+    })
+    await this.syncChatProfile(providerId)
+    return this.clientState()
+  }
+
+  async resetModels(providerId: string): Promise<ClientStateView> {
+    await this.start()
+    await this.store.transact((draft) => {
+      const previous = draft.providers[providerId] ?? {}
+      draft.providers[providerId] = {
+        ...previous,
+        customModels: undefined,
+        modelOverrides: undefined,
+        updatedAt: new Date().toISOString(),
+      }
+    })
+    await this.syncChatProfile(providerId)
+    return this.clientState()
+  }
+
   async createCustomProvider(input: CreateCustomProviderInput): Promise<ClientStateView> {
     await this.start()
     const id = input.id.trim().toLowerCase()
@@ -1091,6 +1194,18 @@ export const providers = defineService({
   },
   async createCustomProvider(input: CreateCustomProviderInput): Promise<ClientStateView> {
     return (await activeRuntime()).createCustomProvider(input)
+  },
+  async clearRemoteModels(providerId: string): Promise<ClientStateView> {
+    return (await activeRuntime()).clearRemoteModels(providerId)
+  },
+  async updateCustomProvider(providerId: string, patch: UpdateCustomProviderInput): Promise<ClientStateView> {
+    return (await activeRuntime()).updateCustomProvider(providerId, patch)
+  },
+  async deleteCustomProvider(providerId: string): Promise<ClientStateView> {
+    return (await activeRuntime()).deleteCustomProvider(providerId)
+  },
+  async resetModels(providerId: string): Promise<ClientStateView> {
+    return (await activeRuntime()).resetModels(providerId)
   },
   async checkProvider(providerId: string): Promise<ProviderCheckResult> {
     return (await activeRuntime()).checkProvider(providerId)

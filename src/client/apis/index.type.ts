@@ -8,8 +8,12 @@ export type PostApiUnifiedProviderModelsSaveResponse = unknown
 export type PostApiUnifiedProviderModelsDeleteResponse = unknown
 export type PostApiUnifiedProviderProvidersCheckResponse = unknown
 export type PostApiUnifiedProviderModelsFetchResponse = unknown
+export type PostApiUnifiedProviderModelsResetResponse = unknown
+export type PostApiUnifiedProviderModelsClearRemoteResponse = unknown
 export type PostApiUnifiedProviderProvidersCreateResponse = unknown
 export type PostApiUnifiedProviderProvidersOauthResponse = unknown
+export type PostApiUnifiedProviderProvidersUpdateResponse = unknown
+export type PostApiUnifiedProviderProvidersDeleteResponse = unknown
 
 export interface PostApiUnifiedProviderProvidersEnabledBody {
   providerId: string
@@ -44,6 +48,12 @@ export interface PostApiUnifiedProviderProvidersCheckBody {
 export interface PostApiUnifiedProviderModelsFetchBody {
   providerId: string
 }
+export interface PostApiUnifiedProviderModelsResetBody {
+  providerId: string
+}
+export interface PostApiUnifiedProviderModelsClearRemoteBody {
+  providerId: string
+}
 export interface PostApiUnifiedProviderProvidersCreateBody {
   id: string
   name?: undefined | string
@@ -57,4 +67,14 @@ export interface PostApiUnifiedProviderProvidersOauthBody {
   providerId: string
   action: string
   value?: undefined | string
+}
+export interface PostApiUnifiedProviderProvidersUpdateBody {
+  providerId: string
+  name?: undefined | string
+  description?: undefined | null | string
+  logo?: undefined | null | string
+  sdkType?: undefined | string
+}
+export interface PostApiUnifiedProviderProvidersDeleteBody {
+  providerId: string
 }
