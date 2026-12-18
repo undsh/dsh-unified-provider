@@ -11,6 +11,7 @@
 - **模型列表**：按九个模型类型分 tab 并显示数量，搜索、启用/停用、添加/编辑/删除、从 `llm-pi-ai` 模型发现接口远程获取、清除获取的模型、重置所有修改、30 条分步展开。
 - **OAuth 服务商**：ChatGPT、GitHub Copilot、SuperGrok 不要求 API Key，使用 DSH 的 `ctx.authorization` 流程做设备码登录；默认直接选择设备码、自动打开浏览器、轮询、取消、断开。
 - **NearToken**：作为普通已启用服务商显示在服务商网格里，使用提供的 Logo。没有安装 `dsh-neartoken` 时，详情页只显示「安装并启用」按钮（走 DSH Plugin Manager 的安装/启用 API）；安装后按钮变为登录。登录走 `dsh-neartoken` 已有的设备授权路由（/neartoken/status、authorize、cancel、open、logout、models），显示确认码，可在页面内取消或断开；模型白名单也保存在它的配置里，不重复注册 provider。
+- **NearToken**：默认启用的普通「已启用服务商」，使用 `dsh-neartoken` 的账号登录和模型白名单；未安装 `dsh-neartoken` 时，详情页只在登录位置显示安装按钮（走 DSH Plugin Manager），安装启用后按钮变为登录。登录走站点设备授权，不在本插件里收集密码。
 - **自定义服务商**：创建表单（id、名称、描述、Logo、协议、Base URL、可选 API Key），详情内编辑信息、删除；自定义服务商的模型同样参与对话路由和模型发现。
 - **ASR / 官方语音输入**：启用的 OpenAI 兼容 ASR 模型会注册到 DSH `speechToText` 服务，官方 `@deepseek-ai/dsh-experimental-voice-input-bundle` 的识别服务下拉框可直接选择（如 OpenAI · Whisper / GPT-4o Mini Transcribe），录音通过该模型的 `/audio/transcriptions` 转写。
 - **DSH 集成**：启用的、配置完整的 chat 服务商写入 `llm-pi-ai` 的 `providers`。普通服务商使用独立的 `lobe-<providerId>` 路由；原生 OAuth 的 3 个服务商使用 pi-ai 的 `openai-codex` / `github-copilot` / `xai` 路由，因为这些路由才继承 pi-ai 的 OAuth 实现。官方 `模型` 页面可以看到和编辑这些 profile；编辑会回写本页状态。

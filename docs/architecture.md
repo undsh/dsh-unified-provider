@@ -37,7 +37,8 @@ When the optional `speechToText` service is present (official experimental voice
 
 ## Client
 
-- `src/client/index.tsx` only registers locale dictionaries, the `settings.section` entry `unified-provider` (label 服务商), and its monochrome `settings.section.icon` using the official theme icon set.
+- `src/client/index.tsx` registers locale dictionaries, the `settings.section` entry `unified-provider` (label 服务商), and its monochrome `settings.section.icon` using the official theme icon set. It also injects the NearToken install/enable closures.
+- NearToken is an external provider whose lifecycle stays with the `dsh-neartoken` bundle. Our client calls its authenticated `/neartoken/status|authorize|cancel|open|logout|models` routes, and uses `remote.pluginManager` to install/enable that bundle. It is rendered as an ordinary enabled provider (supplied PNG logo, no special section), never as an `llm-pi-ai` profile of ours.
 - Pages/components are in `src/client/ui/`. Controls are official `@deepseek-ai/dsh-client-ui-primitives` exports through `src/client/components/official.ts`; selectors are official `Menu` surfaces with `maxVisibleRows=10`, not native selects.
 - State is loaded from the H3 API and updated from returned snapshots; UI-only state (selected provider, tabs, query, drafts) is local React state. No second backend store.
 - Styling follows official settings spacing from `dsh-client-ui-settings-general` and `dsh-client-ui-settings-models`; see `docs/ui-guidelines.md`.
