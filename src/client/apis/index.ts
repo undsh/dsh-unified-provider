@@ -1,0 +1,89 @@
+/*
+ * @title index
+ * @swagger 2.0
+ * @version 0.0.0
+ */
+
+import type * as Types from './index.type'
+
+/** @method get */
+export async function getApiUnifiedProviderCatalog(config?: RequestInit) {
+  const response = await fetch('/api/unified-provider/catalog', {
+    ...config,
+  })
+  return response.json() as Promise<Types.GetApiUnifiedProviderCatalogResponse>
+}
+
+/** @method get */
+export async function getApiUnifiedProviderState(config?: RequestInit) {
+  const response = await fetch('/api/unified-provider/state', {
+    ...config,
+  })
+  return response.json() as Promise<Types.GetApiUnifiedProviderStateResponse>
+}
+
+/** @method post */
+export async function postApiUnifiedProviderProvidersEnabled(body: Types.PostApiUnifiedProviderProvidersEnabledBody, config?: RequestInit) {
+  const response = await fetch('/api/unified-provider/providers/enabled', {
+    headers: { 'Content-Type': 'application/json' },
+    method: 'post',
+    body: JSON.stringify(body),
+    ...config,
+  })
+  return response.json() as Promise<Types.PostApiUnifiedProviderProvidersEnabledResponse>
+}
+
+/** @method post */
+export async function postApiUnifiedProviderProvidersConfig(body: Types.PostApiUnifiedProviderProvidersConfigBody, config?: RequestInit) {
+  const response = await fetch('/api/unified-provider/providers/config', {
+    headers: { 'Content-Type': 'application/json' },
+    method: 'post',
+    body: JSON.stringify(body),
+    ...config,
+  })
+  return response.json() as Promise<Types.PostApiUnifiedProviderProvidersConfigResponse>
+}
+
+/** @method post */
+export async function postApiUnifiedProviderProvidersApiKey(body: Types.PostApiUnifiedProviderProvidersApiKeyBody, config?: RequestInit) {
+  const response = await fetch('/api/unified-provider/providers/api-key', {
+    headers: { 'Content-Type': 'application/json' },
+    method: 'post',
+    body: JSON.stringify(body),
+    ...config,
+  })
+  return response.json() as Promise<Types.PostApiUnifiedProviderProvidersApiKeyResponse>
+}
+
+/** @method post */
+export async function postApiUnifiedProviderModelsEnabled(body: Types.PostApiUnifiedProviderModelsEnabledBody, config?: RequestInit) {
+  const response = await fetch('/api/unified-provider/models/enabled', {
+    headers: { 'Content-Type': 'application/json' },
+    method: 'post',
+    body: JSON.stringify(body),
+    ...config,
+  })
+  return response.json() as Promise<Types.PostApiUnifiedProviderModelsEnabledResponse>
+}
+
+/** @method post */
+export async function postApiUnifiedProviderModelsSave(body: Types.PostApiUnifiedProviderModelsSaveBody, config?: RequestInit) {
+  const response = await fetch('/api/unified-provider/models/save', {
+    headers: { 'Content-Type': 'application/json' },
+    method: 'post',
+    body: JSON.stringify(body),
+    ...config,
+  })
+  return response.json() as Promise<Types.PostApiUnifiedProviderModelsSaveResponse>
+}
+
+/** @method post */
+export async function postApiUnifiedProviderModelsDelete(body: Types.PostApiUnifiedProviderModelsDeleteBody, config?: RequestInit) {
+  const response = await fetch('/api/unified-provider/models/delete', {
+    headers: { 'Content-Type': 'application/json' },
+    method: 'post',
+    body: JSON.stringify(body),
+    ...config,
+  })
+  return response.json() as Promise<Types.PostApiUnifiedProviderModelsDeleteResponse>
+}

@@ -1,0 +1,78 @@
+import type { CatalogSnapshot, LookupLabels, UnifiedProviderState } from '../types/provider'
+import {
+  getApiUnifiedProviderCatalog,
+  getApiUnifiedProviderState,
+  postApiUnifiedProviderModelsDelete,
+  postApiUnifiedProviderModelsEnabled,
+  postApiUnifiedProviderModelsSave,
+  postApiUnifiedProviderProvidersApiKey,
+  postApiUnifiedProviderProvidersConfig,
+  postApiUnifiedProviderProvidersEnabled,
+} from './apis/index'
+
+export interface CatalogPayload {
+  snapshot: CatalogSnapshot
+  labels: LookupLabels
+  meta: { commit: string, providers: number, models: number, types: Record<string, number> }
+}
+
+export interface CredentialView {
+  configured: boolean
+  writable: boolean
+  source?: string
+  masked?: string
+}
+
+export interface ClientStatePayload {
+  state: UnifiedProviderState
+  credentials: Record<string, CredentialView>
+}
+
+function apiError(value: unknown): string | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return undefined
+  const record = value as Record<string, unknown>
+  if (typeof record.status === 'number' && record.status >= 400 && typeof record.message === 'string')
+    return record.message
+  return undefined
+}
+
+export async function readResult<T>(promise: Promise<unknown>): Promise<T> {
+  const value = await promise
+  const error = apiError(value)
+  if (error !== undefined)
+    throw new Error(error)
+  return value as T
+}
+
+export function fetchCatalog(signal?: AbortSignal): Promise<CatalogPayload> {
+  return readResult<CatalogPayload>(getApiUnifiedProviderCatalog(signal === undefined ? undefined : { signal }))
+}
+
+export function fetchClientState(signal?: AbortSignal): Promise<ClientStatePayload> {
+  return readResult<ClientStatePayload>(getApiUnifiedProviderState(signal === undefined ? undefined : { signal }))
+}
+
+export function setProviderEnabledRequest(providerId: string, enabled: boolean): Promise<ClientStatePayload> {
+  return readResult<ClientStatePayload>(postApiUnifiedProviderProvidersEnabled({ providerId, enabled }))
+}
+
+export function updateProviderConfigRequest(providerId: string, patch: Record<string, unknown>): Promise<ClientStatePayload> {
+  return readResult<ClientStatePayload>(postApiUnifiedProviderProvidersConfig({ providerId, patch }))
+}
+
+export function setProviderApiKeyRequest(providerId: string, value: string | null): Promise<ClientStatePayload> {
+  return readResult<ClientStatePayload>(postApiUnifiedProviderProvidersApiKey({ providerId, value }))
+}
+
+export function setModelEnabledRequest(providerId: string, modelId: string, enabled: boolean): Promise<ClientStatePayload> {
+  return readResult<ClientStatePayload>(postApiUnifiedProviderModelsEnabled({ providerId, modelId, enabled }))
+}
+
+export function saveModelRequest(providerId: string, modelId: string, create: boolean, patch: Record<string, unknown>): Promise<ClientStatePayload> {
+  return readResult<ClientStatePayload>(postApiUnifiedProviderModelsSave({ providerId, modelId, create, patch }))
+}
+
+export function deleteModelRequest(providerId: string, modelId: string): Promise<ClientStatePayload> {
+  return readResult<ClientStatePayload>(postApiUnifiedProviderModelsDelete({ providerId, modelId }))
+}

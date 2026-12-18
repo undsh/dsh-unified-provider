@@ -36,7 +36,7 @@ export default defineConfig([
   },
   {
     ...common,
-    entry: { client: 'src/client/index.ts' },
+    entry: { client: 'src/client/index.tsx' },
     // Client bundles are classic scripts consumed by dsh-client-modules.
     // CJS output is required so its exports remain inside the loader factory.
     format: 'cjs',

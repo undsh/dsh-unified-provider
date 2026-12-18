@@ -5,7 +5,7 @@ import { defineEventHandler } from 'h3'
 
 export interface StatePayload extends ClientStateView {}
 
-export const getState = defineEventHandler(async (event): Promise<StatePayload> => {
+export const getState = defineEventHandler(async (event): Promise<unknown> => {
   const { service } = getServerOptions<ServerOptions>(event)
   return service.clientState()
 })

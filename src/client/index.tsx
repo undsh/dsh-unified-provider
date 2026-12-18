@@ -1,0 +1,22 @@
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
+import { dicts, NS } from './locales'
+import { UnifiedProviderSection } from './ui/UnifiedProviderSection'
+
+export const inject = ['slots', 'locale'] as const
+
+export function apply(ctx: Context): void {
+  ctx.effect(() => ctx.locale.register(NS, 'zh', dicts.zh), 'dsh-unified-provider: locale zh')
+  ctx.effect(() => ctx.locale.register(NS, 'en', dicts.en), 'dsh-unified-provider: locale en')
+  const t = ctx.locale.bind(NS)
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section',
+    id: 'unified-provider',
+    order: 20,
+    label: () => t('settings.title'),
+    locale: NS,
+  }, UnifiedProviderSection))
+}

@@ -3,8 +3,8 @@ import { getServerOptions } from 'dsh-h3/utils'
 import { defineEventHandler, readBody } from 'h3'
 import { requireBoolean, requireRecord, requireString } from '../validation'
 
-export const setProviderEnabled = defineEventHandler(async (event) => {
-  const body = requireRecord(await readBody(event), 'body')
+export const setProviderEnabled = defineEventHandler(async (event): Promise<unknown> => {
+  const body = requireRecord(await readBody<{ providerId: string, enabled: boolean }>(event), 'body')
   const providerId = requireString(body.providerId, 'providerId')
   const enabled = requireBoolean(body.enabled, 'enabled')
   const { service } = getServerOptions<ServerOptions>(event)

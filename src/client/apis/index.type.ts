@@ -1,0 +1,36 @@
+export type GetApiUnifiedProviderCatalogResponse = unknown
+export type GetApiUnifiedProviderStateResponse = unknown
+export type PostApiUnifiedProviderProvidersEnabledResponse = unknown
+export type PostApiUnifiedProviderProvidersConfigResponse = unknown
+export type PostApiUnifiedProviderProvidersApiKeyResponse = unknown
+export type PostApiUnifiedProviderModelsEnabledResponse = unknown
+export type PostApiUnifiedProviderModelsSaveResponse = unknown
+export type PostApiUnifiedProviderModelsDeleteResponse = unknown
+
+export interface PostApiUnifiedProviderProvidersEnabledBody {
+  providerId: string
+  enabled: false | true
+}
+export interface PostApiUnifiedProviderProvidersConfigBody {
+  providerId: string
+  patch: { [key: string]: unknown }
+}
+export interface PostApiUnifiedProviderProvidersApiKeyBody {
+  providerId: string
+  value: null | string
+}
+export interface PostApiUnifiedProviderModelsEnabledBody {
+  providerId: string
+  modelId: string
+  enabled: false | true
+}
+export interface PostApiUnifiedProviderModelsSaveBody {
+  providerId: string
+  modelId: string
+  create: false | true
+  patch: { [key: string]: unknown }
+}
+export interface PostApiUnifiedProviderModelsDeleteBody {
+  providerId: string
+  modelId: string
+}

@@ -4,8 +4,8 @@ import { getServerOptions } from 'dsh-h3/utils'
 import { defineEventHandler, readBody } from 'h3'
 import { requireRecord, requireString } from '../validation'
 
-export const updateProviderConfig = defineEventHandler(async (event) => {
-  const body = requireRecord(await readBody(event), 'body')
+export const updateProviderConfig = defineEventHandler(async (event): Promise<unknown> => {
+  const body = requireRecord(await readBody<{ providerId: string, patch: Record<string, unknown> }>(event), 'body')
   const providerId = requireString(body.providerId, 'providerId')
   const patch = requireRecord(body.patch, 'patch') as ProviderConfigPatch
   const { service } = getServerOptions<ServerOptions>(event)

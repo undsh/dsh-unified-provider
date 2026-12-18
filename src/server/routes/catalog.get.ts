@@ -10,7 +10,7 @@ export interface CatalogPayload {
   meta: typeof SNAPSHOT_META
 }
 
-export const getCatalog = defineEventHandler((event): CatalogPayload => {
+export const getCatalog = defineEventHandler((event): unknown => {
   getServerOptions<ServerOptions>(event)
   return {
     snapshot: CATALOG as CatalogSnapshot,
