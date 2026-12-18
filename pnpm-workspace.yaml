@@ -1,0 +1,16 @@
+ignoreWorkspaceRootCheck: true
+catalogMode: manual
+minimumReleaseAgeExcludePrune: true
+trustPolicy: no-downgrade
+shellEmulator: true
+
+packages:
+  - .
+
+allowBuilds:
+  '@deepseek-ai/dsh-subprocess-local': false
+  esbuild: true
+  koffi: false
+  node-pty: false
+  playwright: true
+  protobufjs: false

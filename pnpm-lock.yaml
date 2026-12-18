@@ -186,7 +186,7 @@ importers:
   .:
     dependencies:
       '@deepseek-ai/dsh':
-        specifier: '>=0.3.0-rc.3 <0.4.0'
+        specifier: ^0.3.0-rc.3
         version: 0.3.0-rc.3(8106ce943b46a6b71ab408d8b087ce6b)
       dsh-h3:
         specifier: ^0.3.0

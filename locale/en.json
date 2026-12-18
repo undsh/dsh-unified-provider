@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Unified provider",
+    "description": "Configure model providers and models in a LobeHub-style settings page and connect chat models to DSH."
+  }
+}

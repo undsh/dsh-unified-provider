@@ -1,0 +1,1 @@
+{"version":3,"file":"client.cjs","names":["apply"],"sources":["../src/client/index.ts"],"sourcesContent":["import type { Context } from '@deepseek-ai/cordis'\n\nexport function apply(_ctx: Context): void {}\n"],"mappings":";A,mEAEA,SAAgBA,EAAM,EAAqB,CAAC,C"}

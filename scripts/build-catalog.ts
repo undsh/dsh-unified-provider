@@ -79,12 +79,12 @@ async function main(): Promise<void> {
   }
   await writeFile(join(outDir, 'lobehub-catalog.json'), JSON.stringify(snapshot))
   await writeFile(join(outDir, 'lobehub-labels.json'), JSON.stringify({ zh: locales.zh, en: locales.en }))
-  await writeFile(join(outDir, 'lobehub-catalog-meta.json'), JSON.stringify({
+  await writeFile(join(outDir, 'lobehub-catalog-meta.json'), `${JSON.stringify({
     commit,
     providers: providers.length,
     models: models.length,
     types: Object.fromEntries(counts),
-  }, null, 2) + '\n')
+  }, null, 2)}\n`)
 
   console.log(JSON.stringify({ providers: providers.length, models: models.length, types: Object.fromEntries(counts) }))
 }

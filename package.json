@@ -35,10 +35,10 @@
     "README.md",
     "cordis.patch.yml",
     "dist",
-    "src/main.css",
+    "docs",
     "icon.svg",
     "locale",
-    "docs"
+    "src/main.css"
   ],
   "dsh": {
     "bundle": {
@@ -52,6 +52,10 @@
         "@deepseek-ai/dsh-client-ui-settings"
       ]
     }
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "^0.3.0-rc.3"
   },
   "scripts": {
     "build": "tsdown",
@@ -166,9 +170,5 @@
     "vite": "^8.1.5",
     "vitest": "^4.1.12",
     "zod": "^4.6.7"
-  },
-  "engines": {
-    "node": "^24.22.3 || >=26.13.1",
-    "dsh": "^0.3.0-rc.3"
   }
 }

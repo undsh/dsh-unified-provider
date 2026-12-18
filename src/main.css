@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+@theme {
+  --color-up-surface: var(--dsw-alias-bg-layer-1);
+  --color-up-border: var(--dsw-alias-border-l2);
+  --color-up-brand: var(--dsw-alias-brand-primary);
+}
