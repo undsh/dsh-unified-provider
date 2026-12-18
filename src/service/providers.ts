@@ -921,6 +921,10 @@ class ProviderRuntime {
           attempt.code = notice.code
       },
       prompt: (prompt: AuthorizationPrompt) => new Promise<string>((resolve, reject) => {
+        if (prompt.kind === 'select' && prompt.options.some(option => option.id === 'device_code')) {
+          resolve('device_code')
+          return
+        }
         attempt.state = 'prompt'
         if (prompt.kind === 'select') {
           attempt.prompt = {

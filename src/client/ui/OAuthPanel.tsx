@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react'
 import type { OAuthStatusView } from '../api'
 import type { ClientTranslate } from '../locales'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchClientState, oauthRequest } from '../api'
 import { Button, Input, Tag } from '../components/official'
 import { Alert } from './controls'
@@ -17,12 +17,26 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+function openOAuthUrl(url: string, popupRef: React.MutableRefObject<Window | null>, openedUrlRef: React.MutableRefObject<string | null>): void {
+  if (openedUrlRef.current === url)
+    return
+  openedUrlRef.current = url
+  const popup = popupRef.current
+  if (popup !== null && !popup.closed) {
+    popup.location.href = url
+    return
+  }
+  window.open(url, '_blank', 'noopener,noreferrer')
+}
+
 export function OAuthPanel({ providerId, t, onUpdated }: OAuthPanelProps): ReactElement {
   const [status, setStatus] = useState<OAuthStatusView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [answer, setAnswer] = useState('')
   const [confirming, setConfirming] = useState(false)
+  const popupRef = useRef<Window | null>(null)
+  const openedUrlRef = useRef<string | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -50,6 +64,8 @@ export function OAuthPanel({ providerId, t, onUpdated }: OAuthPanelProps): React
     const timer = window.setInterval(() => {
       void oauthRequest(providerId, 'status').then(
         async (next) => {
+          if (next.url !== undefined)
+            openOAuthUrl(next.url, popupRef, openedUrlRef)
           setStatus(next)
           if (next.signedIn) {
             try {
@@ -71,8 +87,20 @@ export function OAuthPanel({ providerId, t, onUpdated }: OAuthPanelProps): React
   async function act(action: 'start' | 'answer' | 'cancel' | 'sign-out', value?: string): Promise<void> {
     setBusy(true)
     setError(null)
+    if (action === 'start') {
+      openedUrlRef.current = null
+      popupRef.current = window.open('about:blank', `dsh-unified-provider-oauth-${providerId}`, 'popup=yes,width=600,height=760')
+      if (popupRef.current !== null)
+        popupRef.current.opener = null
+    }
     try {
       const next = await oauthRequest(providerId, action, value)
+      if (next.url !== undefined)
+        openOAuthUrl(next.url, popupRef, openedUrlRef)
+      if (next.state === 'failed' || next.state === 'cancelled' || action === 'cancel' || action === 'sign-out') {
+        popupRef.current?.close()
+        popupRef.current = null
+      }
       setStatus(next)
       setAnswer('')
       if (next.signedIn) {
@@ -89,11 +117,17 @@ export function OAuthPanel({ providerId, t, onUpdated }: OAuthPanelProps): React
     }
     catch (cause) {
       setError(messageOf(cause))
+      popupRef.current?.close()
+      popupRef.current = null
     }
     finally {
       setBusy(false)
     }
   }
+
+  useEffect(() => () => {
+    popupRef.current?.close()
+  }, [])
 
   if (status === null) {
     return error !== null ? <Alert>{error}</Alert> : <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.oauthLoading')}</p>

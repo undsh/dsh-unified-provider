@@ -74644,6 +74644,10 @@ var ProviderRuntime = class {
 					if (notice.code !== void 0) attempt.code = notice.code;
 				},
 				prompt: (prompt) => new Promise((resolve, reject) => {
+					if (prompt.kind === "select" && prompt.options.some((option) => option.id === "device_code")) {
+						resolve("device_code");
+						return;
+					}
 					attempt.state = "prompt";
 					if (prompt.kind === "select") attempt.prompt = {
 						kind: "select",
