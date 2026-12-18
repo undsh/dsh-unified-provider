@@ -1,23 +1,17 @@
 import type { ReactElement } from 'react'
-import type { NearTokenModelsState, NearTokenStatus } from '../../types/neartoken'
+import type { NearTokenStatus } from '../../types/neartoken'
 import type { ClientTranslate } from '../locales'
 import type { NearTokenSummary } from '../neartoken'
 import type { NearTokenInstallOutcome } from '../neartoken-install'
 import { useEffect, useRef, useState } from 'react'
-import {
-  isNearTokenModelEnabled,
-  nextNearTokenWhitelist,
-} from '../../lib/neartoken'
-import { Button, IconRefreshOutlineRegular, Switch, Tag } from '../components/official'
+import { Button, IconRefreshOutlineRegular, Tag } from '../components/official'
 import {
   beginNearTokenAuthorization,
   cancelNearTokenAuthorization,
-  fetchNearTokenModels,
   fetchNearTokenStatus,
   logoutNearToken,
   NearTokenUnavailableError,
   openNearTokenBrowser,
-  saveNearTokenModels,
 } from '../neartoken'
 import { useToast } from './toast'
 
@@ -33,30 +27,16 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function formatTokens(value: number | undefined): string | null {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0)
-    return null
-  if (value >= 1_000_000)
-    return `${Number((value / 1_000_000).toFixed(value % 1_000_000 === 0 ? 0 : 1))}M`
-  if (value >= 1000)
-    return `${Number((value / 1000).toFixed(value % 1000 === 0 ? 0 : 1))}K`
-  return String(value)
-}
-
 export function NearTokenPanel({ t, onSummaryChange, installPlugin }: NearTokenPanelProps): ReactElement {
   const showToast = useToast()
   const [phase, setPhase] = useState<Phase>('loading')
   const [status, setStatus] = useState<NearTokenStatus | null>(null)
-  const [models, setModels] = useState<NearTokenModelsState | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [modelsError, setModelsError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [busyModel, setBusyModel] = useState<string | null>(null)
   const [installBusy, setInstallBusy] = useState(false)
   const [installOutcome, setInstallOutcome] = useState<NearTokenInstallOutcome | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
-  const [modelsReloadKey, setModelsReloadKey] = useState(0)
   const wasConfigured = useRef(false)
 
   useEffect(() => {
@@ -115,7 +95,6 @@ export function NearTokenPanel({ t, onSummaryChange, installPlugin }: NearTokenP
           return
         if (cause instanceof NearTokenUnavailableError) {
           setStatus(null)
-          setModels(null)
           setPhase('missing')
           onSummaryChange?.({ installed: false, configured: false })
           return
@@ -132,34 +111,9 @@ export function NearTokenPanel({ t, onSummaryChange, installPlugin }: NearTokenP
     }
   }, [phase, pendingCode, onSummaryChange, showToast, t])
 
-  const configured = status?.configured === true
-
-  useEffect(() => {
-    setModelsError(null)
-    if (!configured) {
-      setModels(null)
-      return
-    }
-    let alive = true
-    void fetchNearTokenModels().then(
-      (next) => {
-        if (alive)
-          setModels(next)
-      },
-      (cause: unknown) => {
-        if (alive)
-          setModelsError(messageOf(cause))
-      },
-    )
-    return () => {
-      alive = false
-    }
-  }, [configured, modelsReloadKey])
-
   function fail(cause: unknown): void {
     if (cause instanceof NearTokenUnavailableError) {
       setStatus(null)
-      setModels(null)
       setPhase('missing')
       onSummaryChange?.({ installed: false, configured: false })
       return
@@ -246,33 +200,6 @@ export function NearTokenPanel({ t, onSummaryChange, installPlugin }: NearTokenP
     }
   }
 
-  async function toggleModel(modelId: string, enabled: boolean): Promise<void> {
-    if (models === null)
-      return
-    let whitelist: string[]
-    try {
-      whitelist = nextNearTokenWhitelist(models, modelId, enabled)
-    }
-    catch (cause) {
-      showToast(messageOf(cause), 'error')
-      return
-    }
-    setBusyModel(modelId)
-    try {
-      await saveNearTokenModels(whitelist)
-      setModels({ ...models, enabled: whitelist })
-    }
-    catch (cause) {
-      if (cause instanceof NearTokenUnavailableError)
-        fail(cause)
-      else
-        showToast(t('provider.neartoken.modelsSaveFailed', { message: messageOf(cause) }), 'error')
-    }
-    finally {
-      setBusyModel(null)
-    }
-  }
-
   async function runInstall(): Promise<void> {
     if (installPlugin === undefined) {
       setInstallOutcome({ kind: 'failed', message: 'plugin-manager-unavailable' })
@@ -347,11 +274,6 @@ export function NearTokenPanel({ t, onSummaryChange, installPlugin }: NearTokenP
   const pending = status.pending
   const account = status.account
   const pendingMinutes = pending === undefined ? 0 : Math.max(1, Math.round((pending.expiresAt - Date.now()) / 60_000))
-  const enabledCount = models === null
-    ? 0
-    : models.enabled.length === 0
-      ? models.models.length
-      : models.models.filter(model => models.enabled.includes(model.model)).length
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -449,74 +371,6 @@ export function NearTokenPanel({ t, onSummaryChange, installPlugin }: NearTokenP
         </div>
       )}
 
-      {status.configured && (
-        <section className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="m-0 text-[14px] font-medium leading-[22px] text-[var(--dsw-alias-label-primary)]">{t('provider.neartoken.modelsTitle')}</h3>
-            {models !== null && <Tag tone="neutral">{t('provider.neartoken.modelsCount', { enabled: enabledCount, total: models.models.length })}</Tag>}
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={<IconRefreshOutlineRegular />}
-              aria-label={t('action.retry')}
-              title={t('action.retry')}
-              disabled={busyModel !== null}
-              onClick={() => setModelsReloadKey(value => value + 1)}
-            />
-          </div>
-          <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.neartoken.modelsHint')}</p>
-          {modelsError !== null
-            ? <p role="alert" className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-state-error-primary)]">{t('provider.neartoken.modelsLoadFailed', { message: modelsError })}</p>
-            : models === null
-              ? <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.loadingModels')}</p>
-              : models.models.length === 0
-                ? <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.neartoken.modelsEmpty')}</p>
-                : (
-                    <div className="flex max-h-[420px] flex-col gap-1.5 overflow-y-auto pr-1">
-                      {models.models.map((model) => {
-                        const enabled = isNearTokenModelEnabled(models, model.model)
-                        const context = formatTokens(model.contextWindow)
-                        return (
-                          <div key={model.model} className="flex items-center gap-3 rounded-[var(--dsw-radius-lg)] border-[0.5px] border-[var(--dsw-alias-border-l4)] py-1.5 pl-3 pr-3">
-                            <div className="min-w-0 flex-1">
-                              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                                <span className="truncate text-[13px] font-medium leading-5 text-[var(--dsw-alias-label-primary)]">{model.model}</span>
-                                {model.minRatio !== undefined && (
-                                  <Tag tone="neutral">
-                                    {model.minRatio}
-                                    x
-                                  </Tag>
-                                )}
-                              </div>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] leading-4 text-[var(--dsw-alias-label-tertiary)]">
-                                <span>{t('provider.neartoken.modelGroups', { count: model.groups.length })}</span>
-                                {context !== null && (
-                                  <span>
-                                    ·
-                                    {context}
-                                  </span>
-                                )}
-                                {model.input?.includes('image') === true && (
-                                  <span>
-                                    ·
-                                    {t('provider.modelVisionLabel')}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            <Switch
-                              checked={enabled}
-                              disabled={busyModel !== null}
-                              onChange={checked => void toggleModel(model.model, checked)}
-                              label={model.model}
-                            />
-                          </div>
-                        )
-                      })}
-                    </div>
-                  )}
-        </section>
-      )}
     </div>
   )
 }

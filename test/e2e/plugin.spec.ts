@@ -149,6 +149,9 @@ suite('dsh-unified-provider in a real DSH instance', () => {
     expect(await current.locator('article[aria-label="Anthropic"]').count()).toBe(0)
     await search.fill('')
     expect(await current.locator('article[aria-label="Anthropic"]').isVisible()).toBe(true)
+    await search.fill('ElevenLabs')
+    expect(await current.locator('article[aria-label="ElevenLabs"]').count()).toBe(0)
+    await search.fill('')
   })
 
   it('saves a key, registers an enabled provider, and exposes it on the official 模型 page', async () => {
@@ -189,7 +192,7 @@ suite('dsh-unified-provider in a real DSH instance', () => {
     expect(response.status).toBe(401)
   })
 
-  it('edits a model extend-param through the real model editor and persists it', async () => {
+  it('opens a model editor but hides unsupported model controls', async () => {
     const current = page!
     await current.reload({ waitUntil: 'domcontentloaded' })
     await current.waitForTimeout(2000)
@@ -198,20 +201,15 @@ suite('dsh-unified-provider in a real DSH instance', () => {
     expect(await card.count()).toBeGreaterThan(0)
     await card.first().click()
     await current.getByRole('button', { name: '编辑' }).first().click()
-    const dialog = current.getByRole('dialog')
-    await dialog.getByText('扩展参数', { exact: true }).waitFor({ timeout: 5000 })
+    const dialog = current.getByRole('dialog', { name: '模型配置' })
+    await dialog.getByText('模型 ID', { exact: true }).waitFor({ timeout: 5000 })
     const modelId = await dialog.getByRole('textbox', { name: '模型 ID' }).inputValue()
     expect(modelId.length).toBeGreaterThan(0)
-    await dialog.getByRole('button', { name: '扩展参数', exact: true }).click()
-    await current.getByText('启用深度思考', { exact: true }).click()
-    if (await current.getByRole('menu').count() > 0)
-      await current.keyboard.press('Escape')
-    await dialog.getByRole('button', { name: '保存', exact: true }).last().click()
-    await current.waitForTimeout(700)
-    const stored = await current.evaluate(async (id) => {
-      const payload = await (await fetch('/api/unified-provider/state')).json() as { state: { providers: Record<string, { customModels?: Record<string, { settings?: { extendParams?: string[] } }> }> } }
-      return payload.state.providers.openai?.customModels?.[id]?.settings?.extendParams ?? null
-    }, modelId)
-    expect(stored).toContain('enableReasoning')
+    const dialogText = await dialog.textContent()
+    expect(dialogText).not.toContain('扩展参数')
+    expect(dialogText).not.toContain('模型类型')
+    expect(dialogText).not.toContain('最大上下文窗口')
+    expect(dialogText).not.toContain('最大输出 Token')
+    await dialog.getByRole('button', { name: '取消', exact: true }).last().click()
   })
 })

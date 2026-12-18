@@ -8,7 +8,8 @@
 
 - **服务商网格**：按「已启用 / 未启用自定义 / 未启用」分组，响应式两列（可用宽度足够时三列），输入即筛选，不维护 LobeHub 的 provider 侧栏。
 - **服务商配置**：API Key 通过 DSH `ctx.credentials` 保存（从不写入插件 JSON 或返回浏览器）、API 代理地址、Responses API，以及真实连通性检查。Codex/Hub 默认地址按完整提供商清单解析并以 placeholder 显示（包括 OpenCode Go 的 `https://opencode.ai/zen/go/v1`、Kimi Coding Plan、Ollama 等；未配置时输入框保持为空，不伪装成已保存值）；仅真正需要用户自定端点的 Azure/Vertex/Bedrock/Cloudflare/Fal/ComfyUI/New API 保留空地址。
-- **模型列表**：按九个模型类型分 tab 并显示数量，搜索、启用/停用、添加/编辑/删除、从 `llm-pi-ai` 模型发现接口远程获取、清除获取的模型、重置所有修改、30 条分步展开。
+- **模型列表**：默认只展示 DSH 能消费的 chat 与 ASR 模型类型，支持搜索、启用/停用、添加/编辑/删除、从 `llm-pi-ai` 模型发现接口远程获取、清除获取的模型、重置所有修改、30 条分步展开。图片、视频、embedding、TTS、text2music、realtime、decision 及其专属提供商卡片由前端常量隐藏，数据和后端逻辑仍保留。
+- **未支持能力的 UI 开关**：集中在 `src/config/constants.ts`，每个常量写明隐藏原因：`SHOW_MEDIA_MODEL_TYPES`、`SHOW_MEDIA_ONLY_PROVIDERS`、`SHOW_MODEL_TYPE_SELECTOR`、`SHOW_MODEL_CONTEXT_WINDOW_FIELD`、`SHOW_MODEL_MAX_OUTPUT_FIELD`、`SHOW_EXTEND_PARAMS`。这些只隐藏前端，不删除状态与逻辑。
 - **OAuth 服务商**：ChatGPT、GitHub Copilot、SuperGrok 不要求 API Key，使用 DSH 的 `ctx.authorization` 流程做设备码登录；默认直接选择设备码、自动打开浏览器、轮询、取消、断开。
 - **NearToken**：作为普通已启用服务商显示在服务商网格里，使用提供的 Logo。没有安装 `dsh-neartoken` 时，详情页只显示「安装并启用」按钮（走 DSH Plugin Manager 的安装/启用 API）；安装后按钮变为登录。登录走 `dsh-neartoken` 已有的设备授权路由（/neartoken/status、authorize、cancel、open、logout、models），显示确认码，可在页面内取消或断开；模型白名单也保存在它的配置里，不重复注册 provider。
 - **NearToken**：默认启用的普通「已启用服务商」，使用 `dsh-neartoken` 的账号登录和模型白名单；未安装 `dsh-neartoken` 时，详情页只在登录位置显示安装按钮（走 DSH Plugin Manager），安装启用后按钮变为登录。登录走站点设备授权，不在本插件里收集密码。

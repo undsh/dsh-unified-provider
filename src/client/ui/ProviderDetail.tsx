@@ -5,6 +5,7 @@ import type { ClientTranslate } from '../locales'
 import type { NearTokenSummary } from '../neartoken'
 import type { NearTokenInstallOutcome } from '../neartoken-install'
 import { useEffect, useState } from 'react'
+import { isModelTypeVisible } from '../../config/constants'
 import { isNearTokenProvider, nearTokenProvider } from '../../lib/neartoken'
 import { setProviderEnabledRequest } from '../api'
 import { Button, IconChevronLeftOutlineRegular, IconLinkOutlineRegular, IconSettingsOutlineRegular, Switch, Tag } from '../components/official'
@@ -73,7 +74,7 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
 
   const enabled = providerState?.enabled ?? ((builtin !== undefined || external !== undefined) && provider.enabled === true)
   const credentials: CredentialView = data.credentials[providerId] ?? { configured: false, writable: false }
-  const models: CatalogModel[] = providerModels(providerId, catalog.snapshot.models, data.state)
+  const models: CatalogModel[] = providerModels(providerId, catalog.snapshot.models, data.state).filter(model => isModelTypeVisible(String(model.type)))
   const catalogModelIds = new Set(catalog.snapshot.models.filter(model => model.providerId === providerId).map(model => model.id))
   const description = t(`provider.description.${providerId}` as Parameters<ClientTranslate>[0]) || String(provider.description ?? '')
   const codingPlan = providerId.toLowerCase().endsWith('codingplan')

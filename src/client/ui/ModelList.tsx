@@ -3,6 +3,7 @@ import type { CatalogModel, ProviderState } from '../../types/provider'
 import type { ClientStatePayload } from '../api'
 import type { ClientTranslate } from '../locales'
 import { useEffect, useMemo, useState } from 'react'
+import { SHOW_EXTEND_PARAMS, SHOW_MODEL_CONTEXT_WINDOW_FIELD, SHOW_MODEL_MAX_OUTPUT_FIELD, SHOW_MODEL_TYPE_SELECTOR } from '../../config/constants'
 import { clearRemoteModelsRequest, deleteModelRequest, fetchProviderModelsRequest, resetModelsRequest, saveModelRequest, setModelEnabledRequest } from '../api'
 import {
   Button,
@@ -195,33 +196,43 @@ function ModelEditor({ providerId, model, builtin, t, onCancel, onSaved, onDelet
         <Field label={t('provider.modelName')}>
           <Input value={displayName} onChange={event => setDisplayName(event.target.value)} disabled={busy} />
         </Field>
-        <Field label={t('provider.modelType')}>
-          <SelectMenu
-            value={type}
-            options={EDITABLE_TYPES.map(value => ({ value, label: typeLabel(t, value) }))}
-            onChange={setType}
-            ariaLabel={t('provider.modelType')}
-            disabled={busy}
-            className="w-full"
-          />
-        </Field>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3">
-          <Field label={t('provider.modelContext')}>
-            <Input inputMode="numeric" value={context} onChange={event => setContext(event.target.value)} disabled={busy} placeholder="128000" />
+        {SHOW_MODEL_TYPE_SELECTOR && (
+          <Field label={t('provider.modelType')}>
+            <SelectMenu
+              value={type}
+              options={EDITABLE_TYPES.map(value => ({ value, label: typeLabel(t, value) }))}
+              onChange={setType}
+              ariaLabel={t('provider.modelType')}
+              disabled={busy}
+              className="w-full"
+            />
           </Field>
-          <Field label={t('provider.modelMaxOutput')}>
-            <Input inputMode="numeric" value={maxOutput} onChange={event => setMaxOutput(event.target.value)} disabled={busy} placeholder="8192" />
-          </Field>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[12px] font-medium leading-[18px] text-[var(--dsw-alias-label-secondary)]">
-            {t('lobe.providerModels.item.modelConfig.extendParams.title')}
-          </span>
-          <ExtendParamsSelect value={extendParams} onChange={setExtendParams} t={t} disabled={busy} />
-          <span className="text-[12px] font-normal leading-[18px] text-[var(--dsw-alias-label-tertiary)]">
-            {t('lobe.providerModels.item.modelConfig.extendParams.extra')}
-          </span>
-        </div>
+        )}
+        {(SHOW_MODEL_CONTEXT_WINDOW_FIELD || SHOW_MODEL_MAX_OUTPUT_FIELD) && (
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3">
+            {SHOW_MODEL_CONTEXT_WINDOW_FIELD && (
+              <Field label={t('provider.modelContext')}>
+                <Input inputMode="numeric" value={context} onChange={event => setContext(event.target.value)} disabled={busy} placeholder="128000" />
+              </Field>
+            )}
+            {SHOW_MODEL_MAX_OUTPUT_FIELD && (
+              <Field label={t('provider.modelMaxOutput')}>
+                <Input inputMode="numeric" value={maxOutput} onChange={event => setMaxOutput(event.target.value)} disabled={busy} placeholder="8192" />
+              </Field>
+            )}
+          </div>
+        )}
+        {SHOW_EXTEND_PARAMS && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[12px] font-medium leading-[18px] text-[var(--dsw-alias-label-secondary)]">
+              {t('lobe.providerModels.item.modelConfig.extendParams.title')}
+            </span>
+            <ExtendParamsSelect value={extendParams} onChange={setExtendParams} t={t} disabled={busy} />
+            <span className="text-[12px] font-normal leading-[18px] text-[var(--dsw-alias-label-tertiary)]">
+              {t('lobe.providerModels.item.modelConfig.extendParams.extra')}
+            </span>
+          </div>
+        )}
         <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-x-4 gap-y-2">
           {([
             ['functionCall', 'provider.modelFunctionCallLabel'],

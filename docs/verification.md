@@ -94,3 +94,15 @@ Remaining unchanged OPEN items: native session use of the 270 non-chat models; n
 ## Correction (2026-12-18T17:42+08:00): default URL is a placeholder, not a saved value
 
 After reviewing the live UI, the user clarified that LobeHub shows the default URL as an input **placeholder**, not as a prefilled value. The provider config form now keeps the input value equal to `config.baseURL` only (empty when unconfigured), while `provider.defaultBaseURL` is rendered as its placeholder and still used as the effective endpoint by the host when no config baseURL exists. `baseURLDirty` compares against `config.baseURL`, so an untouched unconfigured field is not dirty and does not require saving. Live check on a cleared OpenCode Go provider: input value `""`, placeholder `"https://opencode.ai/zen/go/v1"`, no `必须包含 http(s)://` hint, fetch button unchanged; no console errors. The previous paragraphs in this file that say 'prefill' describe the rejected intermediate approach and are superseded by this correction.
+
+## UI hiding for unsupported capabilities (2026-12-18T18:03+08:00)
+
+The user asked that every DSH-unsupported feature be hidden by a documented constant in `src/config/constants.ts`, prefer frontend hiding and keep the page figures/logic. Implemented:
+
+- `SHOW_MEDIA_MODEL_TYPES=false` → `isModelTypeVisible()` / `ProviderDetail` filter the model list to `chat` and `asr`. ASR stays visible because it is connected to the official `speechToText` voice-input service; image/video/embedding/TTS/text2music/realtime/decision are hidden from tabs, counts, search and rows (state and backend endpoints untouched).
+- `SHOW_MEDIA_ONLY_PROVIDERS=false` → `ProviderGrid` hides catalog providers whose catalog/custom models contain only hidden types (e.g. ElevenLabs, Fal, ComfyUI, BFL). Providers with chat models remain. NearToken remains because it is an external chat provider.
+- `SHOW_MODEL_TYPE_SELECTOR=false`, `SHOW_MODEL_CONTEXT_WINDOW_FIELD=false`, `SHOW_MODEL_MAX_OUTPUT_FIELD=false`, `SHOW_EXTEND_PARAMS=false` → `ModelEditor` hides the selector, both capacity inputs and the extend-params selector/chips. The state fields and save/projection logic remain.
+- `NearTokenPanel` no longer renders the chat-model whitelist list, its heading/hint, model switches, model refresh state or calls to `/neartoken/models`; account/device-login/install/disconnect remain. Existing client helper/backend code for later use is not in the UI.
+- Extension params remain stored but not wired into pi-ai; after confirming LobeHub only stores flags and its switches are previews, no fake preview controls were kept visible.
+
+Verification: tsc clean, ESLint clean, unit tests 5 files / 19 passed. Updated real isolated DSH+Chromium E2E 4/4 passed (19.93 s): checks that ElevenLabs card is absent and that the model editor dialog has no 扩展参数 / 模型类型 / 最大上下文窗口 / 最大输出 Token labels. The developer-visible probe for this change is not a signed-in NearToken probe; that path remains untested with a real credential.

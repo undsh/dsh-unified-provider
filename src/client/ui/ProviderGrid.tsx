@@ -4,6 +4,7 @@ import type { CatalogPayload, ClientStatePayload } from '../api'
 import type { ClientTranslate } from '../locales'
 import type { NearTokenSummary } from '../neartoken'
 import { useState } from 'react'
+import { isModelTypeVisible, SHOW_MEDIA_MODEL_TYPES, SHOW_MEDIA_ONLY_PROVIDERS } from '../../config/constants'
 import { nearTokenProvider } from '../../lib/neartoken'
 import { IconSearchOutlineRegular, Input, Switch, Tag } from '../components/official'
 import { isProviderEnabled } from '../data'
@@ -104,6 +105,12 @@ export interface ProviderGridProps {
 export function ProviderGrid({ catalog, data, t, busyProviderId, nearToken, onSelect, onToggle }: ProviderGridProps): ReactElement {
   const providers: GridProvider[] = []
   for (const provider of catalog.snapshot.providers) {
+    if (!SHOW_MEDIA_ONLY_PROVIDERS && !SHOW_MEDIA_MODEL_TYPES) {
+      const hasCatalogType = catalog.snapshot.models.some(model => model.providerId === provider.id && isModelTypeVisible(String(model.type)))
+      const hasCustomType = Object.values(data.state.providers[provider.id]?.customModels ?? {}).some(model => isModelTypeVisible(String(model.type)))
+      if (!hasCatalogType && !hasCustomType)
+        continue
+    }
     providers.push({
       id: provider.id,
       name: provider.name,
