@@ -1,8 +1,10 @@
 import type { ReactElement } from 'react'
-import type { CatalogProvider, ProviderState } from '../../types/provider'
+import type { CatalogProvider, ExternalProvider, ProviderState } from '../../types/provider'
 import type { CatalogPayload, ClientStatePayload } from '../api'
 import type { ClientTranslate } from '../locales'
+import type { NearTokenSummary } from '../neartoken'
 import { useState } from 'react'
+import { nearTokenProvider } from '../../lib/neartoken'
 import { IconSearchOutlineRegular, Input, Switch, Tag } from '../components/official'
 import { isProviderEnabled } from '../data'
 import { ProviderLogo } from './provider-icons'
@@ -15,6 +17,7 @@ interface GridProvider {
   enabled: boolean
   state: ProviderState | undefined
   settings: CatalogProvider['settings']
+  statusTag?: { label: string, tone: 'success' | 'neutral' }
 }
 
 function ProviderCard({ provider, t, busy, onSelect, onToggle }: {
@@ -46,6 +49,7 @@ function ProviderCard({ provider, t, busy, onSelect, onToggle }: {
         </span>
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] text-[var(--dsw-alias-label-primary)]" title={provider.name}>{provider.name}</span>
         {codingPlan && <Tag tone="info">Coding Plan</Tag>}
+        {provider.statusTag !== undefined && <Tag tone={provider.statusTag.tone}>{provider.statusTag.label}</Tag>}
       </div>
       <p className="line-clamp-2 min-h-9 text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">
         {provider.description || t('provider.noDescription')}
@@ -66,16 +70,38 @@ function ProviderCard({ provider, t, busy, onSelect, onToggle }: {
   )
 }
 
+function nearTokenGridProvider(provider: ExternalProvider, t: ClientTranslate, data: ClientStatePayload, nearToken: NearTokenSummary | undefined): GridProvider {
+  return {
+    id: provider.id,
+    name: provider.name,
+    description: t('provider.description.neartoken'),
+    builtin: true,
+    enabled: isProviderEnabled(provider, data.state),
+    state: data.state.providers[provider.id],
+    settings: provider.settings,
+    ...(nearToken === undefined
+      ? {}
+      : {
+          statusTag: nearToken.installed
+            ? nearToken.configured
+              ? { label: t('provider.neartoken.signedIn'), tone: 'success' as const }
+              : { label: t('provider.neartoken.signedOut'), tone: 'neutral' as const }
+            : { label: t('provider.neartoken.missing'), tone: 'neutral' as const },
+        }),
+  }
+}
+
 export interface ProviderGridProps {
   catalog: CatalogPayload
   data: ClientStatePayload
   t: ClientTranslate
   busyProviderId: string | null
+  nearToken?: NearTokenSummary
   onSelect: (id: string) => void
   onToggle: (id: string, enabled: boolean) => void
 }
 
-export function ProviderGrid({ catalog, data, t, busyProviderId, onSelect, onToggle }: ProviderGridProps): ReactElement {
+export function ProviderGrid({ catalog, data, t, busyProviderId, nearToken, onSelect, onToggle }: ProviderGridProps): ReactElement {
   const providers: GridProvider[] = []
   for (const provider of catalog.snapshot.providers) {
     providers.push({
@@ -92,6 +118,7 @@ export function ProviderGrid({ catalog, data, t, busyProviderId, onSelect, onTog
   for (const [id, state] of Object.entries(data.state.providers)) {
     if (ids.has(id) || state.customProvider === undefined)
       continue
+    ids.add(id)
     providers.push({
       id,
       name: state.customProvider.name,
@@ -102,6 +129,9 @@ export function ProviderGrid({ catalog, data, t, busyProviderId, onSelect, onTog
       settings: undefined,
     })
   }
+  const externalProvider = nearTokenProvider()
+  if (!ids.has(externalProvider.id))
+    providers.unshift(nearTokenGridProvider(externalProvider, t, data, nearToken))
 
   const [query, setQuery] = useState('')
   const normalizedQuery = query.trim().toLowerCase()

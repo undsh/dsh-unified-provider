@@ -2,12 +2,16 @@ import type { ReactElement } from 'react'
 import type { CatalogModel, CatalogProvider, ProviderState } from '../../types/provider'
 import type { CatalogPayload, ClientStatePayload, CredentialView } from '../api'
 import type { ClientTranslate } from '../locales'
+import type { NearTokenSummary } from '../neartoken'
+import type { NearTokenInstallOutcome } from '../neartoken-install'
 import { useEffect, useState } from 'react'
+import { isNearTokenProvider, nearTokenProvider } from '../../lib/neartoken'
 import { setProviderEnabledRequest } from '../api'
 import { Button, IconChevronLeftOutlineRegular, IconLinkOutlineRegular, IconSettingsOutlineRegular, Switch, Tag } from '../components/official'
 import { providerModels } from '../data'
 import { EditCustomProviderModal } from './EditCustomProviderModal'
 import { ModelList } from './ModelList'
+import { NearTokenPanel } from './NearTokenPanel'
 import { OAuthPanel } from './OAuthPanel'
 import { ProviderLogo } from './provider-icons'
 import { ProviderConfigForm } from './ProviderConfigForm'
@@ -20,6 +24,8 @@ export interface ProviderDetailProps {
   t: ClientTranslate
   onBack: () => void
   onUpdated: (payload: ClientStatePayload) => void
+  onNearTokenSummaryChange?: (summary: NearTokenSummary) => void
+  installNearToken?: () => Promise<NearTokenInstallOutcome>
 }
 
 function customCatalogProvider(id: string, state: ProviderState | undefined): CatalogProvider | undefined {
@@ -39,11 +45,12 @@ function customCatalogProvider(id: string, state: ProviderState | undefined): Ca
   }
 }
 
-export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated }: ProviderDetailProps): ReactElement {
+export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated, onNearTokenSummaryChange, installNearToken }: ProviderDetailProps): ReactElement {
   const builtin = catalog.snapshot.providers.find(provider => provider.id === providerId)
   const providerState = data.state.providers[providerId]
-  const custom = builtin === undefined ? customCatalogProvider(providerId, providerState) : undefined
-  const provider = builtin ?? custom
+  const external = builtin === undefined && providerState?.customProvider === undefined && isNearTokenProvider(providerId) ? nearTokenProvider() : undefined
+  const custom = builtin === undefined && external === undefined ? customCatalogProvider(providerId, providerState) : undefined
+  const provider = builtin ?? external ?? custom
   const showToast = useToast()
   const [busy, setBusy] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
@@ -63,7 +70,7 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
     )
   }
 
-  const enabled = providerState?.enabled ?? (builtin !== undefined && provider.enabled === true)
+  const enabled = providerState?.enabled ?? ((builtin !== undefined || external !== undefined) && provider.enabled === true)
   const credentials: CredentialView = data.credentials[providerId] ?? { configured: false, writable: false }
   const models: CatalogModel[] = providerModels(providerId, catalog.snapshot.models, data.state)
   const catalogModelIds = new Set(catalog.snapshot.models.filter(model => model.providerId === providerId).map(model => model.id))
@@ -71,7 +78,8 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
   const codingPlan = providerId.toLowerCase().endsWith('codingplan')
   const providerURL = typeof provider.url === 'string' ? provider.url : undefined
   const canFetchModels = custom !== undefined || provider.settings?.showModelFetcher === true
-  const isOAuth = provider.settings?.authType === 'oauthDeviceFlow'
+  const isNearToken = external !== undefined
+  const isOAuth = !isNearToken && provider.settings?.authType === 'oauthDeviceFlow'
 
   async function toggle(enabledNext: boolean): Promise<void> {
     setBusy(true)
@@ -115,21 +123,25 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
           <Switch checked={enabled} onChange={checked => void toggle(checked)} disabled={busy} label={`${t('provider.enabledToggle')} ${provider.name}`} />
         </header>
 
-        {isOAuth
-          ? <OAuthPanel providerId={providerId} t={t} onUpdated={onUpdated} />
-          : <ProviderConfigForm provider={provider} providerState={providerState} checkModels={models} credentials={credentials} t={t} onUpdated={onUpdated} />}
-        <div>
-          <ModelList
-            key={providerId}
-            providerId={providerId}
-            providerState={providerState}
-            models={models}
-            catalogModelIds={catalogModelIds}
-            canFetchModels={canFetchModels}
-            t={t}
-            onUpdated={onUpdated}
-          />
-        </div>
+        {isNearToken
+          ? <NearTokenPanel t={t} onSummaryChange={onNearTokenSummaryChange} installPlugin={installNearToken} />
+          : isOAuth
+            ? <OAuthPanel providerId={providerId} t={t} onUpdated={onUpdated} />
+            : <ProviderConfigForm provider={provider} providerState={providerState} checkModels={models} credentials={credentials} t={t} onUpdated={onUpdated} />}
+        {!isNearToken && (
+          <div>
+            <ModelList
+              key={providerId}
+              providerId={providerId}
+              providerState={providerState}
+              models={models}
+              catalogModelIds={catalogModelIds}
+              canFetchModels={canFetchModels}
+              t={t}
+              onUpdated={onUpdated}
+            />
+          </div>
+        )}
       </div>
       {editOpen && providerState?.customProvider !== undefined && (
         <EditCustomProviderModal

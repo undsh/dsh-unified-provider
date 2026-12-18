@@ -1,9 +1,12 @@
 import type { ReactElement } from 'react'
 import type { CatalogPayload, ClientStatePayload } from '../api'
 import type { ClientTranslate } from '../locales'
+import type { NearTokenSummary } from '../neartoken'
+import type { NearTokenInstallOutcome } from '../neartoken-install'
 import { useEffect, useState } from 'react'
 import { fetchCatalog, fetchClientState, setProviderEnabledRequest } from '../api'
 import { Button, IconLoadingOutlineRegular, IconPlusOutlineRegular } from '../components/official'
+import { probeNearTokenSummary } from '../neartoken'
 import { CreateProviderModal } from './CreateProviderModal'
 import { ProviderDetail } from './ProviderDetail'
 import { ProviderGrid } from './ProviderGrid'
@@ -12,6 +15,7 @@ import { ToastHost, useToast } from './toast'
 export interface UnifiedProviderSectionProps {
   close: () => void
   t: ClientTranslate
+  installNearToken?: () => Promise<NearTokenInstallOutcome>
 }
 
 function messageOf(error: unknown): string {
@@ -32,7 +36,7 @@ function PageHeader({ t, onAdd }: { t: ClientTranslate, onAdd?: () => void }): R
   )
 }
 
-function UnifiedProviderSectionBody({ t }: UnifiedProviderSectionProps): ReactElement {
+function UnifiedProviderSectionBody({ t, installNearToken }: UnifiedProviderSectionProps): ReactElement {
   const showToast = useToast()
   const [catalog, setCatalog] = useState<CatalogPayload | null>(null)
   const [data, setData] = useState<ClientStatePayload | null>(null)
@@ -42,6 +46,18 @@ function UnifiedProviderSectionBody({ t }: UnifiedProviderSectionProps): ReactEl
   const [busyProviderId, setBusyProviderId] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [createOpen, setCreateOpen] = useState(false)
+  const [nearToken, setNearToken] = useState<NearTokenSummary | undefined>(undefined)
+
+  useEffect(() => {
+    let alive = true
+    void probeNearTokenSummary().then((summary) => {
+      if (alive)
+        setNearToken(summary)
+    })
+    return () => {
+      alive = false
+    }
+  }, [reloadKey])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -116,6 +132,7 @@ function UnifiedProviderSectionBody({ t }: UnifiedProviderSectionProps): ReactEl
               data={data}
               t={t}
               busyProviderId={busyProviderId}
+              nearToken={nearToken}
               onSelect={setSelectedId}
               onToggle={(id, enabled) => void toggleProvider(id, enabled)}
             />
@@ -131,6 +148,8 @@ function UnifiedProviderSectionBody({ t }: UnifiedProviderSectionProps): ReactEl
               onUpdated={(next) => {
                 setData(next)
               }}
+              onNearTokenSummaryChange={setNearToken}
+              installNearToken={installNearToken}
             />
           )}
       {createOpen && (

@@ -81,6 +81,7 @@ import Icons$141 from '@lobehub/icons/es/Xinference/components/Color'
 import Icons$144 from '@lobehub/icons/es/ZenMux/components/Mono'
 import Icons$145 from '@lobehub/icons/es/ZeroOne/components/Color'
 import Icons$146 from '@lobehub/icons/es/Zhipu/components/Color'
+import neartokenLogo from '../assets/neartoken.png'
 
 type LobeProviderIcon = ComponentType<{ size?: number | string }>
 
@@ -177,11 +178,18 @@ const ICONS: Record<string, LobeProviderIcon> = {
   zhipu: Icons$146,
 }
 
+const IMAGES: Record<string, string> = {
+  neartoken: neartokenLogo,
+}
+
 export function hasProviderIcon(id: string): boolean {
-  return Object.hasOwn(ICONS, id)
+  return Object.hasOwn(ICONS, id) || Object.hasOwn(IMAGES, id)
 }
 
 export function ProviderLogo({ id, size = 24 }: { id: string, size?: number }): ReactElement {
+  const image = IMAGES[id]
+  if (image !== undefined)
+    return <img src={image} alt="" width={size} height={size} className="shrink-0 rounded-[6px] object-cover" draggable={false} />
   const Icon = ICONS[id]
   if (Icon !== undefined)
     return <Icon size={size} />

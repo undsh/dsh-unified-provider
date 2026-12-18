@@ -47,6 +47,11 @@ export interface CatalogProvider {
   [key: string]: JsonValue | undefined
 }
 
+/** A provider whose DSH route belongs to another plugin instead of the model-bank catalog. */
+export interface ExternalProvider extends CatalogProvider {
+  plugin: string
+}
+
 export interface CatalogSnapshot {
   source: {
     repo: string

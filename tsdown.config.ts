@@ -23,6 +23,7 @@ const common: UserConfig = {
   alias: { '@': srcDirectory },
   outDir: 'dist',
   format: 'esm',
+  loader: { '.png': 'dataurl' },
   outExtensions: () => ({ js: '.js' }),
   publint: true,
   external: dshExternal,

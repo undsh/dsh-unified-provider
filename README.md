@@ -10,6 +10,7 @@
 - **服务商配置**：API Key 通过 DSH `ctx.credentials` 保存（从不写入插件 JSON 或返回浏览器）、代理地址、Responses API，以及真实连通性检查。
 - **模型列表**：按九个模型类型分 tab 并显示数量，搜索、启用/停用、添加/编辑/删除、从 `llm-pi-ai` 模型发现接口远程获取、清除获取的模型、重置所有修改、30 条分步展开。
 - **OAuth 服务商**：ChatGPT、GitHub Copilot、SuperGrok 不要求 API Key，使用 DSH 的 `ctx.authorization` 流程做设备码登录；默认直接选择设备码、自动打开浏览器、轮询、取消、断开。
+- **NearToken**：作为普通已启用服务商显示在服务商网格里，使用提供的 Logo。没有安装 `dsh-neartoken` 时，详情页只显示「安装并启用」按钮（走 DSH Plugin Manager 的安装/启用 API）；安装后按钮变为登录。登录走 `dsh-neartoken` 已有的设备授权路由（/neartoken/status、authorize、cancel、open、logout、models），显示确认码，可在页面内取消或断开；模型白名单也保存在它的配置里，不重复注册 provider。
 - **自定义服务商**：创建表单（id、名称、描述、Logo、协议、Base URL、可选 API Key），详情内编辑信息、删除；自定义服务商的模型同样参与对话路由和模型发现。
 - **ASR / 官方语音输入**：启用的 OpenAI 兼容 ASR 模型会注册到 DSH `speechToText` 服务，官方 `@deepseek-ai/dsh-experimental-voice-input-bundle` 的识别服务下拉框可直接选择（如 OpenAI · Whisper / GPT-4o Mini Transcribe），录音通过该模型的 `/audio/transcriptions` 转写。
 - **DSH 集成**：启用的、配置完整的 chat 服务商写入 `llm-pi-ai` 的 `providers`。普通服务商使用独立的 `lobe-<providerId>` 路由；原生 OAuth 的 3 个服务商使用 pi-ai 的 `openai-codex` / `github-copilot` / `xai` 路由，因为这些路由才继承 pi-ai 的 OAuth 实现。官方 `模型` 页面可以看到和编辑这些 profile；编辑会回写本页状态。
@@ -56,7 +57,7 @@ DSH_HOME="…" dsh web --no-open --port 0
 
 ## 已知边界
 
-- 图片、视频、embedding、TTS、text2music、realtime、decision 模型目前可以配置、启用和编辑，但还没有进入 DSH 会话或供其他插件调用的转发层；ASR 已接入官方语音输入 bundle（见上）。
+- ASR 已接入官方语音输入 bundle（见上）。图片、视频、embedding、TTS、text2music、realtime、decision 模型可以配置、启用和编辑，但仍只是配置，不进入 DSH 会话或用于转发。曾尝试把图片/视频/音乐模型包成 chat adapter，用户明确否决后整层已删除，不再作为产品能力。
 - 只有能被 DSH `llm-pi-ai` 的四种配置协议表达的服务商才会被投影成 chat 路由；依赖特殊云 SDK/认证的 provider 不会凭空注册。真实连通性检查与模型发现目前走 DSH 的 discovery 接口，主要覆盖这四种 chat 协议（OAuth 路由由 pi-ai 自己的登录与模型目录负责）。
 - 当前 DSH `0.3.0-rc.3` 的 session 只支持 chat LLM 路由：`ModelModality` 只有 text/image 输入，适配器输出只有文本/推理/工具调用块，`llm-pi-ai` 的 replay 对结构化 assistant 图片输出会抛出 `UNSUPPORTED_CONTENT`。所以 1,711 个 chat 模型里声明 `imageOutput` 的 23 个虽然能被选中，但不能把生成图片作为可靠会话能力；另外 270 个非 chat 模型只做配置，无法原生进入会话模型选择器。这不是本插件不改，而是 DSH 当前没有生成模态的服务接口和 UI 契约。
 - 模型数据固定到 `model-bank` 的依赖版本；升级依赖才会变化，不是实时同步。

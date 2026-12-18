@@ -35,3 +35,8 @@ Therefore a `chat type adaptor` that registers image/video/TTS models as DSH cha
 The user showed LobeHub's normal chat picker containing **Nano Banana 3**. In the current `model-bank`, `google/gemini-nano-banana-3` is a **`type: chat`** model with `abilities.imageOutput: true`; it is not a `type: image` entry. So LobeHub's chat picker can indeed contain image-*output* chat models, while the separate `...:image` entries belong to the generation pickers/tools. This does not change the routing facts above, but it does mean "image in the chat picker" is possible via chat models that generate images.
 
 The user also decided that for DSH we should build a chat-type adaptor forwarding layer for **image, video and music** model types anyway, integrate **ASR** with `@deepseek-ai/dsh-experimental-voice-input-bundle`, make **embedding/decision** usable by other consumers, and defer TTS/realtime. The ASR part is implemented in `src/service/speech.ts` and `src/service/providers.ts`; the chat-type forwarding layer is not implemented yet.
+
+
+## Final disposition (supersedes the forwarding plan above)
+
+The chat-type media adapter was implemented as an experiment, then the user explicitly rejected that layer. It has been removed from the code, tests, routes and build. No image/video/music model is exposed as a chat LLM now. This file remains as research history only; do not treat its forwarding plan as shipped scope.
