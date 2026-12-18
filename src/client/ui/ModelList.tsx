@@ -27,7 +27,7 @@ import { ModelLogo } from './ModelLogo'
 import { SelectMenu } from './SelectMenu'
 import { useToast } from './toast'
 
-const MODEL_TAB_KEYS = ['all', 'chat', 'image', 'video', 'embedding', 'asr', 'tts', 'text2music', 'decision'] as const
+const MODEL_TAB_KEYS = ['all', 'chat', 'image', 'video', 'embedding', 'asr', 'tts', 'text2music', 'realtime', 'decision'] as const
 const TAB_LABELS: Record<string, Parameters<ClientTranslate>[0]> = {
   all: 'lobe.providerModels.tabs.all',
   chat: 'lobe.providerModels.tabs.chat',
@@ -37,6 +37,7 @@ const TAB_LABELS: Record<string, Parameters<ClientTranslate>[0]> = {
   asr: 'lobe.providerModels.tabs.asr',
   tts: 'lobe.providerModels.tabs.tts',
   text2music: 'lobe.providerModels.tabs.text2music',
+  realtime: 'provider.modelType.realtime',
   decision: 'lobe.providerModels.tabs.decision',
 }
 const EDITABLE_TYPES = ['chat', 'image', 'video', 'embedding', 'asr', 'tts', 'text2music', 'realtime', 'decision'] as const

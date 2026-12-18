@@ -57,6 +57,7 @@ DSH_HOME="…" dsh web --no-open --port 0
 
 - 图片、视频、embedding、ASR、TTS、text2music、realtime、decision 模型可以配置、启用和编辑，但按设计不会进入 DSH 的 chat 模型选择器。
 - 只有能被 DSH `llm-pi-ai` 的四种配置协议表达的服务商才会被投影成 chat 路由；依赖特殊云 SDK/认证的 provider 不会凭空注册。真实连通性检查与模型发现目前走 DSH 的 discovery 接口，主要覆盖这四种 chat 协议（OAuth 路由由 pi-ai 自己的登录与模型目录负责）。
+- 当前 DSH `0.3.0-rc.3` 的 session 只支持 chat LLM 路由：`ModelModality` 只有 text/image 输入，适配器输出只有文本/推理/工具调用块，`llm-pi-ai` 的 replay 对结构化 assistant 图片输出会抛出 `UNSUPPORTED_CONTENT`。所以 1,711 个 chat 模型里声明 `imageOutput` 的 23 个虽然能被选中，但不能把生成图片作为可靠会话能力；另外 270 个非 chat 模型只做配置，无法原生进入会话模型选择器。这不是本插件不改，而是 DSH 当前没有生成模态的服务接口和 UI 契约。
 - 模型数据固定到 `model-bank` 的依赖版本；升级依赖才会变化，不是实时同步。
 
 ## 许可与署名

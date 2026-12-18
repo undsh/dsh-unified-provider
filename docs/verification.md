@@ -31,3 +31,22 @@ These gaps are recorded so the final report does not overstate coverage:
 - Model batch select/toggle and drag sorting are not implemented.
 - `settings.extendParams`, added to match LobeHub's model editor, is stored on custom/shadow model cards but is not translated into pi-ai runtime options.
 - The E2E is not run on Windows in this session through the official global CLI wrapper; local execution used an environment wrapper around the Desktop CLI. CI is configured to run the same test with the npm CLI on Ubuntu/Windows/macOS.
+
+## Reviewer follow-up (2026-12-18T15:10+08:00)
+
+The independent trail review (same-vendor only; see below) found that the earlier OPEN row and this file under-stated the remaining gaps. Corrections:
+
+- The model editor has no pricing fields, per-model sort control or batch selection/drag ordering. The earlier tab list omitted realtime; that is fixed in this commit and the realtime tab now appears when catalog has realtime models (5 in the current model-bank version).
+- The required native-session availability of all configured models is not implemented. Of the 1,981 filtered models, 1,711 are type chat and 270 are type image/video/embedding/asr/tts/text2music/realtime/decision. Only chat models can enter the DSH chat selector. 23 of the 1,711 chat models declare imageOutput, but DSH llm-pi-ai throws UNSUPPORTED_CONTENT when replaying a structured assistant image output.
+- `extendParams` is stored in model settings but is not read by the pi-ai profile builder. The E2E suite does not open the model editor, so this new write path was not exercised by E2E (tsc/lint/build and a manual page load did pass).
+- The OAuth start/popup, profile-import, and official reverse-sync manual probes were run before commit 6e9d57c (Toast + model-bank migration). They were not rerun at current HEAD. The post-6e9d57c checks were the 3-test E2E, reset/clear and custom-provider API smokes.
+
+### Why non-chat models cannot be native session models in DSH 0.3.0-rc.3
+
+Evidence from the installed packages:
+
+- `node_modules/@deepseek-ai/dsh-llm/lib/types/types.d.ts` defines `ModelModalityMap` with only `text` and `image` (accepted input modalities); `LlmAdapter.stream` emits text, reasoning, tool-call, and content-block chunks; the current production adapters declare text-only output.
+- `node_modules/@deepseek-ai/dsh-llm-pi-ai/src/replay.ts:173` throws `pi-ai chat history cannot represent structured assistant image output` (`UNSUPPORTED_CONTENT`).
+- The installed DSH package set has no image/audio/video/embedding generation service or client surface for model outputs; the session model picker is the chat `ctx.llm` adapter directory. Registering an image/audio/embedding model as a chat route would only fake selection and send the wrong payload to the wrong API.
+
+Making all model types usable natively in sessions therefore requires a DSH core modality contract and UI (or a separate product surface such as tools), not a configuration-only plugin. We did not fake it.
