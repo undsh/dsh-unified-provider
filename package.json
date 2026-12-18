@@ -84,6 +84,7 @@
     }
   },
   "dependencies": {
+    "@deepseek-ai/dsh-experimental-speech-to-text": "0.3.0-rc.3",
     "dsh-h3": "^0.3.0",
     "dsh-taiwind": "^0.4.1",
     "h3": "^2.0.8",
@@ -122,6 +123,7 @@
     "@deepseek-ai/dsh-client-ui-workspace": "0.3.0-rc.3",
     "@deepseek-ai/dsh-command-compact": "0.3.0-rc.3",
     "@deepseek-ai/dsh-credentials": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-experimental-voice-input-bundle": "0.3.0-rc.3",
     "@deepseek-ai/dsh-fs": "0.3.0-rc.3",
     "@deepseek-ai/dsh-goal": "0.3.0-rc.3",
     "@deepseek-ai/dsh-home-paths": "0.3.0-rc.3",

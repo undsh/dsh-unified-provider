@@ -1,6 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { AuthorizationPrompt } from '@deepseek-ai/dsh-authorization'
 import type { CredentialInfo, CredentialKey, CredentialRef } from '@deepseek-ai/dsh-credentials'
+import type { SpeechProvider, SpeechProviderId, SpeechProviderInfo, Transcript } from '@deepseek-ai/dsh-experimental-speech-to-text'
 import type { LlmConfigurableProvider, LlmModelInfo } from '@deepseek-ai/dsh-llm'
 import type { PiAiModelProfile, PiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
 import type {} from '@deepseek-ai/dsh-settings'
@@ -22,8 +23,9 @@ import {
 import { server } from '../server/index'
 import { defaultApiKeyRef, providerRouteKey, UnifiedStateStore } from '../storage/state-store'
 import { resolveUnifiedProviderStatePath } from '../utils/paths'
-import { providerModels } from '../utils/provider-models'
+import { enabledModels, providerModels } from '../utils/provider-models'
 import { defineService } from '../utils/service'
+import { transcribeOpenAiSpeech } from './speech'
 
 interface ImportedRoute {
   profile: PiAiProviderProfile
@@ -127,6 +129,8 @@ class ProviderRuntime {
   private offSettings: (() => void) | undefined
   private reconcileQueue: Promise<void> = Promise.resolve()
   private knownProfileRoutes = new Set<string>()
+  private speechRegistrations = new Map<string, { signature: string, dispose: () => Promise<void> }>()
+  private speechSync: Promise<void> = Promise.resolve()
 
   constructor(private readonly ctx: Context, statePath: string) {
     this.store = new UnifiedStateStore(statePath)
@@ -147,6 +151,15 @@ class ProviderRuntime {
     this.offSettings = undefined
     this.directoryHandle?.()
     this.directoryHandle = undefined
+    for (const entry of [...this.speechRegistrations.values()]) {
+      try {
+        await entry.dispose()
+      }
+      catch {
+        // The speech registry may already have been disposed with its own plugin.
+      }
+    }
+    this.speechRegistrations.clear()
   }
 
   private async initialize(): Promise<void> {
@@ -158,6 +171,99 @@ class ProviderRuntime {
       if (ns === 'llm-pi-ai')
         this.scheduleReconcile()
     })
+    this.ctx.on('internal/service', (service: string) => {
+      if (service === 'speechToText')
+        void this.syncSpeechProviders()
+    })
+    await this.syncSpeechProviders()
+  }
+
+  private syncSpeechProviders(): Promise<void> {
+    this.speechSync = this.speechSync.then(() => this.reconcileSpeechProviders()).catch((error: unknown) => {
+      this.ctx.logger?.warn?.(`[dsh-unified-provider] 同步 ASR 提供方失败：${error === undefined ? '' : Error.isError(error) ? error.message : String(error)}`)
+    })
+    return this.speechSync
+  }
+
+  private async reconcileSpeechProviders(): Promise<void> {
+    if (this.disposed)
+      return
+    const speech = this.ctx.get('speechToText')
+    if (speech === undefined) {
+      for (const entry of [...this.speechRegistrations.values()]) {
+        try {
+          await entry.dispose()
+        }
+        catch {
+          // The service disappeared before its registrations could be released.
+        }
+      }
+      this.speechRegistrations.clear()
+      return
+    }
+    const desired = new Map<string, { signature: string, provider: SpeechProvider }>()
+    for (const [providerId, providerState] of Object.entries(this.store.current.providers)) {
+      const provider = this.providerDefinition(providerId)
+      if (provider === undefined || protocolForProvider(provider) !== 'openai-completions')
+        continue
+      if (!(providerState.enabled ?? provider.enabled === true))
+        continue
+      if (this.providerNeedsApiKey(providerId) && !(await this.hasConfiguredCredential(providerId)))
+        continue
+      for (const model of enabledModels(providerId, providerState, 'asr')) {
+        const id = `dsh-unified-provider:asr:${providerId}:${model.id}`
+        const name = `${provider.name} · ${model.displayName || model.id}`
+        const info: SpeechProviderInfo = {
+          id: id as SpeechProviderId,
+          name,
+          location: 'cloud',
+          languages: ['auto', 'zh', 'en', 'ja', 'ko', 'fr', 'de', 'es'],
+        }
+        desired.set(id, {
+          signature: JSON.stringify(info),
+          provider: {
+            info,
+            transcribe: (input, signal): Promise<Transcript> => this.transcribeAsr(providerId, model.id, input, signal),
+          },
+        })
+      }
+    }
+    for (const [id, entry] of [...this.speechRegistrations]) {
+      if (desired.get(id)?.signature === entry.signature)
+        continue
+      try {
+        await entry.dispose()
+      }
+      catch {
+        // A withdrawn registration is already settled.
+      }
+      this.speechRegistrations.delete(id)
+    }
+    for (const [id, next] of desired) {
+      if (this.speechRegistrations.has(id))
+        continue
+      try {
+        const dispose = speech.register(next.provider)
+        this.speechRegistrations.set(id, { signature: next.signature, dispose })
+        this.ctx.logger?.info?.(`[dsh-unified-provider] registered speech provider ${id}`)
+      }
+      catch (error) {
+        this.ctx.logger?.warn?.(`[dsh-unified-provider] 注册 ASR 提供方 ${id} 失败：${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+  }
+
+  private async transcribeAsr(providerId: string, modelId: string, input: Parameters<SpeechProvider['transcribe']>[0], signal: AbortSignal): Promise<Transcript> {
+    const state = this.store.current.providers[providerId]
+    const provider = this.providerDefinition(providerId)
+    if (provider === undefined || !(state?.enabled ?? provider.enabled === true))
+      throw new Error('ASR 服务商已停用')
+    const configured = typeof state.config?.baseURL === 'string' ? state.config.baseURL : undefined
+    const baseURL = configured !== undefined && configured.length > 0 ? configured : defaultBaseURL(providerId)
+    if (baseURL === undefined)
+      throw new Error('请先填写 ASR 服务商的 API 地址')
+    const apiKey = this.providerNeedsApiKey(providerId) ? await this.resolvedApiKey(providerId) : undefined
+    return transcribeOpenAiSpeech({ baseURL, ...(apiKey === undefined || apiKey.length === 0 ? {} : { apiKey }), modelId }, input, signal)
   }
 
   private scheduleReconcile(): void {
@@ -597,9 +703,11 @@ class ProviderRuntime {
       }
     })
     this.knownProfileRoutes = after
+    await this.syncSpeechProviders()
   }
 
   async syncChatProfile(providerId: string): Promise<void> {
+    await this.syncSpeechProviders()
     const state = this.store.current
     const providerState = state.providers[providerId]
     const provider = this.providerDefinition(providerId)

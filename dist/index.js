@@ -8,6 +8,8 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { homedir } from "node:os";
+import { Buffer } from "node:buffer";
+import { SpeechTranscriptionError } from "@deepseek-ai/dsh-experimental-speech-to-text";
 // src/catalog/lobehub-labels.json
 var lobehub_labels_default = {
 	zh: {
@@ -1590,6 +1592,64 @@ function resolveUnifiedProviderStatePath(env = process.env) {
 function defineService(service) {
 	return service;
 }
+// src/service/speech.ts
+function recordingSeconds(audio) {
+	const bytes = Buffer.from(audio.buffer, audio.byteOffset, audio.byteLength);
+	if (bytes.length < 44 || bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WAVE") throw new SpeechTranscriptionError("invalid-audio", "The speech input is not a WAV recording");
+	const sampleRate = bytes.readUInt32LE(24);
+	const channels = bytes.readUInt16LE(22);
+	const bits = bytes.readUInt16LE(34);
+	if (sampleRate <= 0 || channels <= 0 || bits <= 0) throw new SpeechTranscriptionError("invalid-audio", "The WAV header is incomplete");
+	return (bytes.length - 44) / (sampleRate * channels * (bits / 8));
+}
+function errorForStatus(status, body) {
+	const code = status === 401 || status === 403 ? "api-key-invalid" : status === 429 ? "rate-limited" : status === 408 || status === 504 ? "timeout" : status === 503 ? "service-unavailable" : status === 400 || status === 415 || status === 422 ? "invalid-audio" : "service-error";
+	const detail = body.slice(0, 500).replaceAll(/\s+/gu, " ").trim();
+	return new SpeechTranscriptionError(code, `OpenAI-compatible speech transcription answered ${status}${detail.length > 0 ? `: ${detail}` : ""}`);
+}
+/**
+* Transcribe one complete recording through an OpenAI-compatible
+* `/audio/transcriptions` endpoint. The language hint is passed only when the
+* selected provider advertises it (the speech service passes `auto` otherwise).
+*/
+async function transcribeOpenAiSpeech(endpoint, input, signal) {
+	const started = performance.now();
+	const audioSeconds = recordingSeconds(input.audio);
+	const url = `${endpoint.baseURL.replaceAll(/\/+$/gu, "")}/audio/transcriptions`;
+	const form = new FormData();
+	form.append("file", new Blob([Buffer.from(input.audio)], { type: "audio/wav" }), "recording.wav");
+	form.append("model", endpoint.modelId);
+	form.append("response_format", "json");
+	if (input.language.length > 0 && input.language !== "auto") form.append("language", input.language);
+	const timeout = AbortSignal.timeout(12e4);
+	let response;
+	try {
+		response = await fetch(url, {
+			method: "POST",
+			headers: endpoint.apiKey === void 0 || endpoint.apiKey.length === 0 ? void 0 : { Authorization: `Bearer ${endpoint.apiKey}` },
+			body: form,
+			signal: AbortSignal.any([signal, timeout])
+		});
+	} catch (cause) {
+		if (signal.aborted) throw cause;
+		if (timeout.aborted) throw new SpeechTranscriptionError("timeout", "The speech transcription request timed out");
+		throw new SpeechTranscriptionError("service-unavailable", cause instanceof Error ? `Speech transcription request failed: ${cause.message}` : String(cause), { cause });
+	}
+	const text = await response.text();
+	if (!response.ok) throw errorForStatus(response.status, text);
+	let payload;
+	try {
+		payload = JSON.parse(text);
+	} catch (cause) {
+		throw new SpeechTranscriptionError("service-error", "Speech transcription returned a non-JSON response", { cause });
+	}
+	if (typeof payload !== "object" || payload === null || typeof payload.text !== "string") throw new SpeechTranscriptionError("service-error", "Speech transcription response has no text field");
+	return {
+		text: payload.text,
+		audioSeconds,
+		inferenceSeconds: (performance.now() - started) / 1e3
+	};
+}
 // src/service/providers.ts
 const apiKeyRefName = /^[A-Za-z_]\w*$/u;
 function asCredentialRef(value) {
@@ -1659,6 +1719,8 @@ var ProviderRuntime = class {
 	offSettings;
 	reconcileQueue = Promise.resolve();
 	knownProfileRoutes = /* @__PURE__ */ new Set();
+	speechRegistrations = /* @__PURE__ */ new Map();
+	speechSync = Promise.resolve();
 	constructor(ctx, statePath) {
 		this.ctx = ctx;
 		this.store = new UnifiedStateStore(statePath);
@@ -1675,6 +1737,10 @@ var ProviderRuntime = class {
 		this.offSettings = void 0;
 		this.directoryHandle?.();
 		this.directoryHandle = void 0;
+		for (const entry of [...this.speechRegistrations.values()]) try {
+			await entry.dispose();
+		} catch {}
+		this.speechRegistrations.clear();
 	}
 	async initialize() {
 		await this.store.load();
@@ -1684,6 +1750,93 @@ var ProviderRuntime = class {
 		this.offSettings = this.ctx.on("settings/document-updated", (ns) => {
 			if (ns === "llm-pi-ai") this.scheduleReconcile();
 		});
+		this.ctx.on("internal/service", (service) => {
+			if (service === "speechToText") this.syncSpeechProviders();
+		});
+		await this.syncSpeechProviders();
+	}
+	syncSpeechProviders() {
+		this.speechSync = this.speechSync.then(() => this.reconcileSpeechProviders()).catch((error) => {
+			this.ctx.logger?.warn?.(`[dsh-unified-provider] 同步 ASR 提供方失败：${error === void 0 ? "" : Error.isError(error) ? error.message : String(error)}`);
+		});
+		return this.speechSync;
+	}
+	async reconcileSpeechProviders() {
+		if (this.disposed) return;
+		const speech = this.ctx.get("speechToText");
+		if (speech === void 0) {
+			for (const entry of [...this.speechRegistrations.values()]) try {
+				await entry.dispose();
+			} catch {}
+			this.speechRegistrations.clear();
+			return;
+		}
+		const desired = /* @__PURE__ */ new Map();
+		for (const [providerId, providerState] of Object.entries(this.store.current.providers)) {
+			const provider = this.providerDefinition(providerId);
+			if (provider === void 0 || protocolForProvider(provider) !== "openai-completions") continue;
+			if (!(providerState.enabled ?? provider.enabled === true)) continue;
+			if (this.providerNeedsApiKey(providerId) && !await this.hasConfiguredCredential(providerId)) continue;
+			for (const model of enabledModels(providerId, providerState, "asr")) {
+				const id = `dsh-unified-provider:asr:${providerId}:${model.id}`;
+				const info = {
+					id,
+					name: `${provider.name} · ${model.displayName || model.id}`,
+					location: "cloud",
+					languages: [
+						"auto",
+						"zh",
+						"en",
+						"ja",
+						"ko",
+						"fr",
+						"de",
+						"es"
+					]
+				};
+				desired.set(id, {
+					signature: JSON.stringify(info),
+					provider: {
+						info,
+						transcribe: (input, signal) => this.transcribeAsr(providerId, model.id, input, signal)
+					}
+				});
+			}
+		}
+		for (const [id, entry] of [...this.speechRegistrations]) {
+			if (desired.get(id)?.signature === entry.signature) continue;
+			try {
+				await entry.dispose();
+			} catch {}
+			this.speechRegistrations.delete(id);
+		}
+		for (const [id, next] of desired) {
+			if (this.speechRegistrations.has(id)) continue;
+			try {
+				const dispose = speech.register(next.provider);
+				this.speechRegistrations.set(id, {
+					signature: next.signature,
+					dispose
+				});
+				this.ctx.logger?.info?.(`[dsh-unified-provider] registered speech provider ${id}`);
+			} catch (error) {
+				this.ctx.logger?.warn?.(`[dsh-unified-provider] 注册 ASR 提供方 ${id} 失败：${error instanceof Error ? error.message : String(error)}`);
+			}
+		}
+	}
+	async transcribeAsr(providerId, modelId, input, signal) {
+		const state = this.store.current.providers[providerId];
+		const provider = this.providerDefinition(providerId);
+		if (provider === void 0 || !(state?.enabled ?? provider.enabled === true)) throw new Error("ASR 服务商已停用");
+		const configured = typeof state.config?.baseURL === "string" ? state.config.baseURL : void 0;
+		const baseURL = configured !== void 0 && configured.length > 0 ? configured : defaultBaseURL(providerId);
+		if (baseURL === void 0) throw new Error("请先填写 ASR 服务商的 API 地址");
+		const apiKey = this.providerNeedsApiKey(providerId) ? await this.resolvedApiKey(providerId) : void 0;
+		return transcribeOpenAiSpeech({
+			baseURL,
+			...apiKey === void 0 || apiKey.length === 0 ? {} : { apiKey },
+			modelId
+		}, input, signal);
 	}
 	scheduleReconcile() {
 		this.reconcileQueue = this.reconcileQueue.then(() => this.reconcileOfficialProfiles()).catch((error) => {
@@ -2079,8 +2232,10 @@ var ProviderRuntime = class {
 			}
 		});
 		this.knownProfileRoutes = after;
+		await this.syncSpeechProviders();
 	}
 	async syncChatProfile(providerId) {
+		await this.syncSpeechProviders();
 		const providerState = this.store.current.providers[providerId];
 		const provider = this.providerDefinition(providerId);
 		if (provider === void 0) return;

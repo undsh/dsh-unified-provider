@@ -7,7 +7,7 @@ Status: implemented, DSH 0.3.0-rc.3.
 - Adds a separate 服务商 settings section on top of the official 模型 page; the official page, onboarding, and official routes remain unchanged.
 - LobeHub provider settings layout without LobeHub's provider sidebar: service grid → provider detail → model list/editor. The visual shell uses DSH primitives and DSH theme tokens rather than LobeHub UI.
 - Uses the official npm `model-bank` package at runtime for provider cards and model metadata (filtered to 90 providers / 1,981 models, nine model types; `lobehub`/`lobebase` excluded), plus real runtime operations from DSH.
-- Chat models can be used by DSH. Image/video/embedding/ASR/TTS/text2music/realtime/decision models are configuration-only and never enter the chat registry.
+- Chat models can be used by DSH. Enabled ASR models are additionally registered with the optional DSH `speechToText` service when the official voice-input bundle is present; they are not chat models. Image/video/embedding/TTS/text2music/realtime/decision models remain configuration-only until the forwarding layer lands.
 
 ## Host
 

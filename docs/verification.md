@@ -61,3 +61,11 @@ Run after the Toast/model-bank build (`6e9d57c`), realtime-tab fix (`f8ad404`) a
 - Import was re-run on current build with the import fixture's plugin state removed: both original profiles came back as `importedProfiles` (`openai` route, `legacy-test` route → `imported-legacy-test` custom provider), with their apiKeyEnv refs, base URLs, enabled states and the 50 OpenAI model overrides / 1 legacy-chat model preserved.
 
 Remaining unchanged OPEN items: native session use of the 270 non-chat models; non-chat checks/fetch; special provider forms; batch/sort controls; extendParams runtime semantics; cross-vendor review.
+
+## Official voice-input bundle ASR integration (2026-12-18T15:33–15:40+08:00)
+
+- Installed `@deepseek-ai/dsh-experimental-voice-input-bundle@0.3.0-rc.3` next to our plugin in a new isolated `DSH_HOME` (`G:/Projects/_unified-refs/voice-home`) and started real DSH on port 3212.
+- Configured an invalid OpenAI test key and enabled the OpenAI provider through our authenticated H3 API. The host registered the two enabled ASR models via `ctx.speechToText.register`.
+- Opened DSH → 插件 → 语音输入 in Chromium. The official bundle's 识别服务 list now contains **OpenAI · Whisper 云端识别** and **OpenAI · GPT-4o Mini Transcribe 云端识别**, each reporting “云端语音识别已就绪”. Screenshot: `docs/assets/voice-input-providers.png`.
+- This verifies registration, language/provider metadata and the official UI catalog. It does **not** verify a successful recognition: the key is a test value and no audio was sent. The actual transcription code posts WAV bytes as multipart to `<baseURL>/audio/transcriptions` and maps failures to `SpeechTranscriptionError` codes.
+- Implementation: `src/service/speech.ts` and the `speechToText` registration hook in `src/service/providers.ts`; speech providers are registered only for enabled providers/models with configured credentials, updated/withdrawn when state changes or the speech service appears later.
