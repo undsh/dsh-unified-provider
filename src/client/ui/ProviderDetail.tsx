@@ -4,8 +4,9 @@ import type { CatalogPayload, ClientStatePayload, CredentialView } from '../api'
 import type { ClientTranslate } from '../locales'
 import { useEffect, useState } from 'react'
 import { setProviderEnabledRequest } from '../api'
+import { Button, IconChevronLeftOutlineRegular, IconLinkOutlineRegular, Switch, Tag } from '../components/official'
 import { providerModels, providerNeedsKey } from '../data'
-import { Alert, BackIcon, ExternalIcon, Switch } from './controls'
+import { Alert } from './controls'
 import { ModelList } from './ModelList'
 import { ProviderLogo } from './provider-icons'
 import { ProviderConfigForm } from './ProviderConfigForm'
@@ -45,11 +46,10 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
 
   if (provider === undefined) {
     return (
-      <div className="grid gap-4">
-        <button type="button" onClick={onBack} className="inline-flex w-fit items-center gap-1 text-[13px] text-[var(--dsw-alias-label-secondary)] hover:text-[var(--dsw-alias-label-primary)]">
-          <BackIcon />
-          {t('settings.back')}
-        </button>
+      <div className="flex flex-col gap-4">
+        <div>
+          <Button variant="ghost" size="sm" icon={<IconChevronLeftOutlineRegular />} onClick={onBack}>{t('settings.back')}</Button>
+        </div>
         <Alert>{t('error.load', { message: providerId })}</Alert>
       </div>
     )
@@ -78,49 +78,38 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
   }
 
   return (
-    <div className="grid gap-5">
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex h-8 items-center gap-1 rounded-lg px-1.5 text-[13px] text-[var(--dsw-alias-label-secondary)] transition-colors hover:bg-[var(--dsw-alias-interactive-bg-hover)] hover:text-[var(--dsw-alias-label-primary)]"
-        >
-          <BackIcon />
-          {t('settings.back')}
-        </button>
+    <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex items-center">
+        <Button variant="ghost" size="sm" icon={<IconChevronLeftOutlineRegular />} onClick={onBack}>{t('settings.back')}</Button>
       </div>
 
-      <div className="grid gap-5 rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-1)] p-5">
-        <header className="flex flex-wrap items-start gap-4">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--dsw-alias-bg-layer-2)]">
-            <ProviderLogo id={providerId} size={36} />
+      <div className="flex min-w-0 flex-col gap-3.5 rounded-[var(--dsw-radius-lg)] bg-[var(--dsw-alias-bg-module-platform)] px-4 py-3.5">
+        <header className="flex flex-wrap items-start gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--dsw-radius-md)] bg-[var(--dsw-alias-settings-card-fill)]">
+            <ProviderLogo id={providerId} size={32} />
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-[18px] font-semibold leading-7 text-[var(--dsw-alias-label-primary)]">{provider.name}</h2>
-              {codingPlan && (
-                <span className="rounded-md bg-[color-mix(in_srgb,var(--dsw-alias-brand-primary)_14%,transparent)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--dsw-alias-brand-text)]">
-                  Coding Plan
-                </span>
-              )}
+              <h2 className="m-0 text-[16px] font-medium leading-6 text-[var(--dsw-alias-label-primary)]">{provider.name}</h2>
+              {codingPlan && <Tag tone="info">Coding Plan</Tag>}
               {providerURL !== undefined && providerURL.length > 0 && (
                 <a href={providerURL} target="_blank" rel="noreferrer" aria-label={provider.name} className="inline-flex text-[var(--dsw-alias-label-tertiary)] hover:text-[var(--dsw-alias-label-primary)]">
-                  <ExternalIcon />
+                  <IconLinkOutlineRegular size={16} />
                 </a>
               )}
             </div>
-            <p className="mt-1 max-w-3xl text-[12px] leading-[19px] text-[var(--dsw-alias-label-secondary)]">{description}</p>
+            <p className="mb-0 mt-1 max-w-3xl text-[13px] leading-[20px] text-[var(--dsw-alias-label-tertiary)]">{description}</p>
           </div>
-          <Switch checked={enabled} onChange={checked => void toggle(checked)} disabled={busy} label={t('provider.enabledToggle')} />
+          <Switch checked={enabled} onChange={checked => void toggle(checked)} disabled={busy} label={`${t('provider.enabledToggle')} ${provider.name}`} />
         </header>
 
         {error !== null && <Alert>{error}</Alert>}
         <ProviderConfigForm provider={provider} providerState={providerState} credentials={credentials} t={t} onUpdated={onUpdated} />
         {providerNeedsKey(provider) && (
-          <p className="text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.chatHint')}</p>
+          <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.chatHint')}</p>
         )}
 
-        <div className="border-t border-[var(--dsw-alias-border-l4)] pt-4">
+        <div className="border-t-[0.5px] border-[var(--dsw-alias-border-l2)] pt-3.5">
           <ModelList
             key={providerId}
             providerId={providerId}

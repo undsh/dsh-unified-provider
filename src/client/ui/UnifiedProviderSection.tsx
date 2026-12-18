@@ -3,7 +3,8 @@ import type { CatalogPayload, ClientStatePayload } from '../api'
 import type { ClientTranslate } from '../locales'
 import { useEffect, useState } from 'react'
 import { fetchCatalog, fetchClientState, setProviderEnabledRequest } from '../api'
-import { Alert, Button, Spinner } from './controls'
+import { Button, IconLoadingOutlineRegular } from '../components/official'
+import { Alert } from './controls'
 import { ProviderDetail } from './ProviderDetail'
 import { ProviderGrid } from './ProviderGrid'
 
@@ -14,6 +15,15 @@ export interface UnifiedProviderSectionProps {
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+function PageHeader({ t }: { t: ClientTranslate }): ReactElement {
+  return (
+    <header className="flex flex-col gap-1">
+      <h2 className="m-0 text-[18px] font-medium leading-7 text-[var(--dsw-alias-label-primary)]">{t('settings.title')}</h2>
+      <p className="m-0 text-[14px] leading-[22px] text-[var(--dsw-alias-label-tertiary)]">{t('settings.description')}</p>
+    </header>
+  )
 }
 
 export function UnifiedProviderSection({ t }: UnifiedProviderSectionProps): ReactElement {
@@ -66,21 +76,12 @@ export function UnifiedProviderSection({ t }: UnifiedProviderSectionProps): Reac
     }
   }
 
-  const header = (
-    <header className="flex flex-wrap items-start justify-between gap-3">
-      <div className="grid gap-1">
-        <h2 className="text-[22px] font-semibold leading-8 tracking-[-0.01em] text-[var(--dsw-alias-label-primary)]">{t('settings.title')}</h2>
-        <p className="text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">{t('settings.description')}</p>
-      </div>
-    </header>
-  )
-
   if (loading) {
     return (
-      <div className="grid gap-5">
-        {header}
-        <div className="flex items-center gap-2 py-10 text-[13px] text-[var(--dsw-alias-label-secondary)]">
-          <Spinner />
+      <div className="flex w-full min-w-0 max-w-[720px] flex-col gap-7 py-2 text-[var(--dsw-alias-label-primary)]">
+        <PageHeader t={t} />
+        <div className="flex items-center gap-2 py-3 text-[13px] leading-5 text-[var(--dsw-alias-label-secondary)]">
+          <IconLoadingOutlineRegular size={16} className="animate-spin" />
           {t('status.loading')}
         </div>
       </div>
@@ -89,8 +90,8 @@ export function UnifiedProviderSection({ t }: UnifiedProviderSectionProps): Reac
 
   if (error !== null || catalog === null || data === null) {
     return (
-      <div className="grid gap-5">
-        {header}
+      <div className="flex w-full min-w-0 max-w-[720px] flex-col gap-7 py-2 text-[var(--dsw-alias-label-primary)]">
+        <PageHeader t={t} />
         <Alert>{t('error.load', { message: error ?? t('status.loading') })}</Alert>
         <div><Button onClick={() => setReloadKey(value => value + 1)}>{t('action.retry')}</Button></div>
       </div>
@@ -98,8 +99,8 @@ export function UnifiedProviderSection({ t }: UnifiedProviderSectionProps): Reac
   }
 
   return (
-    <div className="grid gap-5">
-      {header}
+    <div className="flex w-full min-w-0 max-w-[720px] flex-col gap-7 py-2 text-[var(--dsw-alias-label-primary)]">
+      <PageHeader t={t} />
       {actionError !== null && <Alert>{actionError}</Alert>}
       {selectedId === null
         ? (

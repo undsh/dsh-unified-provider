@@ -4,8 +4,9 @@ import type { ClientStatePayload, CredentialView } from '../api'
 import type { ClientTranslate } from '../locales'
 import { useEffect, useState } from 'react'
 import { setProviderApiKeyRequest, updateProviderConfigRequest } from '../api'
+import { Button, IconLinkOutlineRegular, Input, Switch, Tag } from '../components/official'
 import { providerNeedsKey } from '../data'
-import { Alert, Button, ExternalIcon, Switch, TextInput } from './controls'
+import { Alert } from './controls'
 
 export interface ProviderConfigFormProps {
   provider: CatalogProvider
@@ -21,6 +22,14 @@ function messageOf(error: unknown): string {
 
 function configOf(providerState: ProviderState | undefined): ProviderConfigState {
   return providerState?.config ?? {}
+}
+
+function FieldLabel({ htmlFor, children }: { htmlFor?: string, children: ReactElement | string }): ReactElement {
+  return (
+    <label htmlFor={htmlFor} className="inline-flex items-center gap-2 text-[12px] font-medium leading-[18px] text-[var(--dsw-alias-label-secondary)]">
+      {children}
+    </label>
+  )
 }
 
 export function ProviderConfigForm({ provider, providerState, credentials, t, onUpdated }: ProviderConfigFormProps): ReactElement {
@@ -101,7 +110,7 @@ export function ProviderConfigForm({ provider, providerState, credentials, t, on
   }
 
   return (
-    <div className="grid gap-5">
+    <div className="flex flex-col gap-3.5">
       {error !== null && <Alert>{t('error.save', { message: error })}</Alert>}
       {savedField !== null && (
         <Alert tone="success">
@@ -113,22 +122,16 @@ export function ProviderConfigForm({ provider, providerState, credentials, t, on
 
       {needsKey
         ? (
-            <div className="grid gap-2">
+            <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2">
-                <label htmlFor="up-api-key" className="text-[14px] font-medium leading-5 text-[var(--dsw-alias-label-primary)]">
-                  {t('lobe.providerModels.config.apiKey.title')}
-                </label>
-                {credentials.configured && (
-                  <span className="rounded-md bg-[var(--dsw-alias-state-success-tertiary)] px-1.5 py-0.5 text-[11px] text-[var(--dsw-alias-state-success-primary)]">
-                    {t('provider.apiKeyConfigured')}
-                  </span>
-                )}
+                <FieldLabel htmlFor="up-api-key">{t('lobe.providerModels.config.apiKey.title')}</FieldLabel>
+                {credentials.configured && <Tag tone="success">{t('provider.apiKeyConfigured')}</Tag>}
               </div>
-              <p className="text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">
+              <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">
                 {t('provider.apiKeyHelp', { name: provider.name })}
               </p>
-              <div className="flex gap-2">
-                <TextInput
+              <div className="flex flex-wrap gap-2">
+                <Input
                   id="up-api-key"
                   type="password"
                   autoComplete="new-password"
@@ -136,12 +139,13 @@ export function ProviderConfigForm({ provider, providerState, credentials, t, on
                   onChange={event => setApiKey(event.target.value)}
                   disabled={busy !== null}
                   placeholder={credentials.configured ? t('provider.apiKeyNew') : t('provider.apiKeyPlaceholder', { name: provider.name })}
+                  className="min-w-0 flex-1"
                 />
                 <Button variant="primary" disabled={busy !== null || apiKey.trim().length === 0} onClick={() => void saveApiKey()}>
                   {t('action.save')}
                 </Button>
                 {credentials.configured && (
-                  <Button variant="ghost" disabled={busy !== null} onClick={() => void removeApiKey()}>
+                  <Button variant="ghost" className="text-[var(--dsw-alias-state-error-primary)]" disabled={busy !== null} onClick={() => void removeApiKey()}>
                     {t('provider.apiKeyRemove')}
                   </Button>
                 )}
@@ -151,31 +155,30 @@ export function ProviderConfigForm({ provider, providerState, credentials, t, on
                   href={provider.apiKeyUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex w-fit items-center gap-1 text-[12px] text-[var(--dsw-alias-brand-text)] hover:underline"
+                  className="inline-flex w-fit items-center gap-1 text-[12px] leading-[18px] text-[var(--dsw-alias-brand-text)] hover:underline"
                 >
                   {t('lobe.providerModels.config.helpDoc')}
-                  <ExternalIcon />
+                  <IconLinkOutlineRegular size={14} />
                 </a>
               )}
             </div>
           )
         : (
-            <p className="text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">{t('provider.noKeyRequired')}</p>
+            <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">{t('provider.noKeyRequired')}</p>
           )}
 
       {showProxy && (
-        <div className="grid gap-2">
-          <label htmlFor="up-base-url" className="text-[14px] font-medium leading-5 text-[var(--dsw-alias-label-primary)]">
-            {t('lobe.providerModels.config.baseURL.title')}
-          </label>
-          <p className="text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">{t('provider.baseURLDescription')}</p>
-          <div className="flex gap-2">
-            <TextInput
+        <div className="flex flex-col gap-1.5">
+          <FieldLabel htmlFor="up-base-url">{t('lobe.providerModels.config.baseURL.title')}</FieldLabel>
+          <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">{t('provider.baseURLDescription')}</p>
+          <div className="flex flex-wrap gap-2">
+            <Input
               id="up-base-url"
               value={baseURL}
               onChange={event => setBaseURL(event.target.value)}
               placeholder={t('lobe.providerModels.config.baseURL.placeholder')}
               disabled={busy !== null}
+              className="min-w-0 flex-1"
             />
             <Button
               variant="outline"
@@ -190,8 +193,8 @@ export function ProviderConfigForm({ provider, providerState, credentials, t, on
 
       {supportResponses && (
         <div className="flex items-center justify-between gap-4">
-          <div className="grid gap-1">
-            <span className="text-[14px] font-medium leading-5 text-[var(--dsw-alias-label-primary)]">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[14px] font-normal leading-[22px] text-[var(--dsw-alias-label-primary)]">
               {t('lobe.providerModels.config.responsesApi.title')}
             </span>
             <span className="text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">
@@ -209,8 +212,8 @@ export function ProviderConfigForm({ provider, providerState, credentials, t, on
 
       {showFetchOnClient && (
         <div className="flex items-center justify-between gap-4">
-          <div className="grid gap-1">
-            <span className="text-[14px] font-medium leading-5 text-[var(--dsw-alias-label-primary)]">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[14px] font-normal leading-[22px] text-[var(--dsw-alias-label-primary)]">
               {t('lobe.providerModels.config.fetchOnClient.title')}
             </span>
             <span className="text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">
@@ -226,7 +229,7 @@ export function ProviderConfigForm({ provider, providerState, credentials, t, on
         </div>
       )}
 
-      <p className="text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.secretNote')}</p>
+      <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.secretNote')}</p>
     </div>
   )
 }

@@ -4,8 +4,20 @@ import type { ClientStatePayload } from '../api'
 import type { ClientTranslate } from '../locales'
 import { useEffect, useMemo, useState } from 'react'
 import { deleteModelRequest, saveModelRequest, setModelEnabledRequest } from '../api'
+import {
+  Button,
+  Checkbox,
+  IconEditOutlineRegular,
+  IconPlusOutlineRegular,
+  IconSearchOutlineRegular,
+  Input,
+  Modal,
+  Pill,
+  Switch,
+  Tag,
+} from '../components/official'
 import { isModelEnabled } from '../data'
-import { Alert, Button, CountBadge, cx, PlusIcon, SearchIcon, SelectInput, Switch, TextInput } from './controls'
+import { Alert, SelectInput } from './controls'
 
 const MODEL_TAB_KEYS = ['all', 'chat', 'image', 'video', 'embedding', 'asr', 'tts', 'text2music', 'decision'] as const
 const TAB_LABELS: Record<string, Parameters<ClientTranslate>[0]> = {
@@ -63,6 +75,15 @@ function abilityList(t: ClientTranslate, model: CatalogModel): string[] {
   return labels
 }
 
+function Field({ label, children }: { label: string, children: ReactElement }): ReactElement {
+  return (
+    <label className="flex flex-col gap-1.5 text-[12px] font-medium leading-[18px] text-[var(--dsw-alias-label-secondary)]">
+      {label}
+      {children}
+    </label>
+  )
+}
+
 interface ModelEditorProps {
   providerId: string
   model: CatalogModel | undefined
@@ -83,9 +104,6 @@ function ModelEditor({ providerId, model, builtin, t, onCancel, onSaved, onDelet
     vision: model?.abilities?.vision === true,
     reasoning: model?.abilities?.reasoning === true,
     functionCall: model?.abilities?.functionCall === true,
-    search: model?.abilities?.search === true,
-    imageOutput: model?.abilities?.imageOutput === true,
-    video: model?.abilities?.video === true,
   })
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -127,7 +145,7 @@ function ModelEditor({ providerId, model, builtin, t, onCancel, onSaved, onDelet
     setBusy(true)
     setError(null)
     try {
-      onDeleted(await deleteModelRequest(model.providerId, model.id))
+      onDeleted(await deleteModelRequest(providerId, model.id))
     }
     catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
@@ -137,77 +155,66 @@ function ModelEditor({ providerId, model, builtin, t, onCancel, onSaved, onDelet
     }
   }
 
-  return (
-    <div className="fixed inset-0 z-[1200] flex items-center justify-center bg-[var(--dsw-alias-bg-mask-1)] p-4" role="presentation">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="up-model-dialog-title"
-        className="flex max-h-[90vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-[var(--dsw-alias-border-l2)] bg-[var(--dsw-alias-bg-layer-2)] shadow-2xl"
-      >
-        <div className="flex items-center justify-between border-b border-[var(--dsw-alias-border-l4)] px-5 py-4">
-          <h2 id="up-model-dialog-title" className="text-[15px] font-semibold text-[var(--dsw-alias-label-primary)]">
-            {create ? t('provider.createCustom') : t('provider.modelEditTitle')}
-          </h2>
-          <button type="button" onClick={onCancel} aria-label={t('action.close')} className="text-[18px] leading-none text-[var(--dsw-alias-label-secondary)]">×</button>
+  const footer = confirmDelete
+    ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="mr-auto text-[12px] leading-[18px] text-[var(--dsw-alias-state-error-primary)]">
+            {t('provider.deleteModelConfirm', { name: model?.displayName || model?.id || '' })}
+          </span>
+          <Button variant="ghost" disabled={busy} onClick={() => setConfirmDelete(false)}>{t('action.cancel')}</Button>
+          <Button variant="primary" disabled={busy} onClick={() => void remove()}>{t('action.delete')}</Button>
         </div>
-        <div className="grid gap-4 overflow-y-auto px-5 py-4">
-          {error !== null && <Alert>{error}</Alert>}
-          <label className="grid gap-1.5 text-[12px] text-[var(--dsw-alias-label-secondary)]">
-            {t('provider.modelId')}
-            <TextInput value={id} onChange={event => setId(event.target.value)} disabled={!create || busy} placeholder="gpt-4o" />
-          </label>
-          <label className="grid gap-1.5 text-[12px] text-[var(--dsw-alias-label-secondary)]">
-            {t('provider.modelName')}
-            <TextInput value={displayName} onChange={event => setDisplayName(event.target.value)} disabled={busy} />
-          </label>
-          <label className="grid gap-1.5 text-[12px] text-[var(--dsw-alias-label-secondary)]">
-            {t('provider.modelType')}
-            <SelectInput value={type} onChange={event => setType(event.target.value)} disabled={busy}>
-              {EDITABLE_TYPES.map(value => <option key={value} value={value}>{typeLabel(t, value)}</option>)}
-            </SelectInput>
-          </label>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="grid gap-1.5 text-[12px] text-[var(--dsw-alias-label-secondary)]">
-              {t('provider.modelContext')}
-              <TextInput inputMode="numeric" value={context} onChange={event => setContext(event.target.value)} disabled={busy} placeholder="128000" />
-            </label>
-            <label className="grid gap-1.5 text-[12px] text-[var(--dsw-alias-label-secondary)]">
-              {t('provider.modelMaxOutput')}
-              <TextInput inputMode="numeric" value={maxOutput} onChange={event => setMaxOutput(event.target.value)} disabled={busy} placeholder="8192" />
-            </label>
-          </div>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-            {([
-              ['vision', t('provider.modelVisionLabel')],
-              ['reasoning', t('provider.modelReasoningLabel')],
-              ['functionCall', t('provider.modelFunctionCallLabel')],
-            ] as const).map(([key, label]) => (
-              <label key={key} className="flex items-center gap-2 text-[13px] text-[var(--dsw-alias-label-primary)]">
-                <input type="checkbox" checked={abilities[key] === true} onChange={event => updateAbility(key, event.target.checked)} disabled={busy} />
-                {label}
-              </label>
-            ))}
-          </div>
-        </div>
-        <div className="flex items-center gap-2 border-t border-[var(--dsw-alias-border-l4)] px-5 py-3">
-          {!builtin && !create && (confirmDelete
-            ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[12px] text-[var(--dsw-alias-state-error-primary)]">{t('provider.deleteModelConfirm', { name: model?.displayName || model?.id || '' })}</span>
-                  <Button variant="danger" disabled={busy} onClick={() => void remove()}>{t('action.delete')}</Button>
-                  <Button variant="ghost" disabled={busy} onClick={() => setConfirmDelete(false)}>{t('action.cancel')}</Button>
-                </div>
-              )
-            : <Button variant="danger" disabled={busy} onClick={() => setConfirmDelete(true)}>{t('action.delete')}</Button>)}
+      )
+    : (
+        <>
+          {!builtin && !create && (
+            <Button variant="ghost" className="text-[var(--dsw-alias-state-error-primary)]" disabled={busy} onClick={() => setConfirmDelete(true)}>
+              {t('action.delete')}
+            </Button>
+          )}
           <span className="flex-1" />
           <Button variant="ghost" disabled={busy} onClick={onCancel}>{t('action.cancel')}</Button>
           <Button variant="primary" disabled={busy || (create && id.trim().length === 0)} onClick={() => void save()}>
             {busy ? t('status.saving') : t('action.save')}
           </Button>
-        </div>
+        </>
+      )
+
+  return (
+    <Modal
+      open
+      onClose={onCancel}
+      title={create ? t('provider.createCustom') : t('provider.modelEditTitle')}
+      closeLabel={t('action.close')}
+      contentClassName="flex flex-col gap-3.5"
+      footer={footer}
+    >
+      {error !== null && <Alert>{error}</Alert>}
+      <Field label={t('provider.modelId')}>
+        <Input value={id} onChange={event => setId(event.target.value)} disabled={!create || busy} placeholder="gpt-4o" />
+      </Field>
+      <Field label={t('provider.modelName')}>
+        <Input value={displayName} onChange={event => setDisplayName(event.target.value)} disabled={busy} />
+      </Field>
+      <Field label={t('provider.modelType')}>
+        <SelectInput value={type} onChange={event => setType(event.target.value)} disabled={busy}>
+          {EDITABLE_TYPES.map(value => <option key={value} value={value}>{typeLabel(t, value)}</option>)}
+        </SelectInput>
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={t('provider.modelContext')}>
+          <Input inputMode="numeric" value={context} onChange={event => setContext(event.target.value)} disabled={busy} placeholder="128000" />
+        </Field>
+        <Field label={t('provider.modelMaxOutput')}>
+          <Input inputMode="numeric" value={maxOutput} onChange={event => setMaxOutput(event.target.value)} disabled={busy} placeholder="8192" />
+        </Field>
       </div>
-    </div>
+      <div className="flex flex-col gap-2">
+        <Checkbox checked={abilities.vision === true} onChange={checked => updateAbility('vision', checked)} disabled={busy} label={t('provider.modelVisionLabel')} />
+        <Checkbox checked={abilities.reasoning === true} onChange={checked => updateAbility('reasoning', checked)} disabled={busy} label={t('provider.modelReasoningLabel')} />
+        <Checkbox checked={abilities.functionCall === true} onChange={checked => updateAbility('functionCall', checked)} disabled={busy} label={t('provider.modelFunctionCallLabel')} />
+      </div>
+    </Modal>
   )
 }
 
@@ -236,6 +243,7 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
   }, [models])
 
   const tabs = MODEL_TAB_KEYS.filter(key => key === 'all' || (counts[key] ?? 0) > 0)
+
   useEffect(() => {
     if (!tabs.includes(tab as typeof tabs[number]))
       setTab('all')
@@ -280,13 +288,13 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
     const capabilities = abilityList(t, model)
     const context = formatTokens(model.contextWindowTokens)
     return (
-      <div key={model.id} className="group flex items-center gap-3 border-t border-[var(--dsw-alias-border-l4)] px-1 py-3 first:border-t-0">
+      <div key={model.id} className="flex items-center gap-3 rounded-[var(--dsw-radius-lg)] border-[0.5px] border-[var(--dsw-alias-border-l4)] py-1.5 pl-3 pr-1.5">
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="truncate text-[13px] font-medium leading-5 text-[var(--dsw-alias-label-primary)]">{model.displayName || model.id}</span>
-            <code className="max-w-full truncate rounded-md bg-[var(--dsw-alias-bg-layer-2)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--dsw-alias-label-secondary)]">{model.id}</code>
+            <code className="max-w-full truncate rounded-[var(--dsw-radius-xs)] bg-[var(--dsw-alias-bg-layer-2)] px-1.5 py-0.5 font-mono text-[11px] leading-4 text-[var(--dsw-alias-label-secondary)]">{model.id}</code>
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] leading-4 text-[var(--dsw-alias-label-tertiary)]">
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] leading-4 text-[var(--dsw-alias-label-tertiary)]">
             <span>{typeLabel(t, String(model.type))}</span>
             {context !== null && (
               <span>
@@ -295,23 +303,24 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
               </span>
             )}
             {capabilities.map(capability => (
-              <span key={capability} className="rounded bg-[var(--dsw-alias-bg-layer-2)] px-1.5 py-0.5 text-[var(--dsw-alias-label-secondary)]">{capability}</span>
+              <span key={capability} className="rounded-[var(--dsw-radius-xs)] bg-[var(--dsw-alias-bg-layer-2)] px-1.5 py-0.5 text-[var(--dsw-alias-label-secondary)]">{capability}</span>
             ))}
           </div>
         </div>
-        <button
-          type="button"
-          className="shrink-0 text-[12px] text-[var(--dsw-alias-label-secondary)] hover:text-[var(--dsw-alias-label-primary)] disabled:opacity-40"
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={<IconEditOutlineRegular />}
+          aria-label={t('action.edit')}
+          title={t('action.edit')}
           disabled={busyModel === model.id}
           onClick={() => setEditing({ model, id: model.id })}
-        >
-          {t('action.edit')}
-        </button>
+        />
         <Switch
           checked={enabled}
           disabled={busyModel !== null}
           onChange={checked => void toggle(model, checked)}
-          label={model.displayName || model.id}
+          label={`${model.displayName || model.id}`}
         />
       </div>
     )
@@ -322,45 +331,38 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
   const isAllDisabled = filtered.length > 0 && enabledInTab.length === 0
 
   return (
-    <section className="grid gap-3">
+    <section className="flex flex-col gap-3">
       {error !== null && <Alert>{error}</Alert>}
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="mr-auto text-[16px] font-semibold text-[var(--dsw-alias-label-primary)]">{t('provider.models')}</h3>
-        <div className="relative">
-          <span className="pointer-events-none absolute left-2.5 top-2.5 text-[var(--dsw-alias-label-tertiary)]"><SearchIcon /></span>
-          <TextInput value={query} onChange={event => setQuery(event.target.value)} placeholder={t('provider.searchModels')} className="h-8 w-[190px] pl-8" />
-        </div>
-        <Button variant="outline" onClick={() => setEditing({ id: '' })}>
-          <PlusIcon />
-          {t('provider.addModel')}
-        </Button>
+        <h3 className="mr-auto text-[14px] font-medium leading-[22px] text-[var(--dsw-alias-label-primary)]">{t('provider.models')}</h3>
+        <Input
+          value={query}
+          onChange={event => setQuery(event.target.value)}
+          placeholder={t('provider.searchModels')}
+          icon={<IconSearchOutlineRegular />}
+          className="w-[190px]"
+        />
+        <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular />} onClick={() => setEditing({ id: '' })}>{t('provider.addModel')}</Button>
       </div>
 
       {!searching && (
-        <div role="tablist" aria-label={t('provider.models')} className="flex flex-wrap gap-x-4 border-b border-[var(--dsw-alias-border-l2)]">
+        <div role="tablist" aria-label={t('provider.models')} className="flex flex-wrap gap-1.5">
           {tabs.map((key) => {
             const active = tab === key
             return (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setTab(key)}
-                className={cx('relative -mb-px flex items-center gap-1 border-b-2 px-0.5 pb-2 text-[13px] transition-colors', active ? 'border-[var(--dsw-alias-brand-primary)] font-medium text-[var(--dsw-alias-label-primary)]' : 'border-transparent text-[var(--dsw-alias-label-secondary)] hover:text-[var(--dsw-alias-label-primary)]')}
-              >
+              <Pill key={key} active={active} aria-pressed={active} onClick={() => setTab(key)}>
                 {t(TAB_LABELS[key]!)}
-                <span className="text-[11px] tabular-nums text-[var(--dsw-alias-label-tertiary)]">{counts[key] ?? 0}</span>
-              </button>
+                <span className="text-[11px] tabular-nums opacity-70">{counts[key] ?? 0}</span>
+              </Pill>
             )
           })}
         </div>
       )}
 
-      <div>
+      <div className="flex flex-col gap-2">
         {searching && (
           <>
-            <div className="pb-1 pt-2 text-[12px] text-[var(--dsw-alias-label-secondary)]">
+            <div className="text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">
               {filtered.length}
               {' '}
               ·
@@ -368,7 +370,7 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
               {t('provider.searchModels')}
             </div>
             {filtered.length === 0
-              ? <p className="py-8 text-center text-[12px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.modelEmpty')}</p>
+              ? <p className="m-0 rounded-[var(--dsw-radius-lg)] border border-dashed border-[var(--dsw-alias-border-l3)] p-3 text-center text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.modelEmpty')}</p>
               : (
                   <>
                     {enabledModels.length > 0 && enabledModels.map(row)}
@@ -380,33 +382,33 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
         {!searching && (
           <>
             {enabledInTab.length > 0 && (
-              <section>
-                <h4 className="flex items-center gap-2 py-2 text-[12px] font-medium text-[var(--dsw-alias-label-secondary)]">
+              <section className="flex flex-col gap-2">
+                <h4 className="m-0 flex items-center gap-2 text-[12px] font-medium leading-[18px] text-[var(--dsw-alias-label-secondary)]">
                   {enabledHeading}
-                  <CountBadge count={enabledInTab.length} />
+                  <Tag tone="neutral">{enabledInTab.length}</Tag>
                 </h4>
                 {enabledInTab.map(row)}
               </section>
             )}
             {isAllDisabled && (
-              <p className="py-3 text-[12px] text-[var(--dsw-alias-label-tertiary)]">{t('lobe.providerModels.list.enabledEmpty')}</p>
+              <p className="m-0 rounded-[var(--dsw-radius-lg)] border border-dashed border-[var(--dsw-alias-border-l3)] p-3 text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('lobe.providerModels.list.enabledEmpty')}</p>
             )}
             {disabledInTab.length > 0 && (
-              <section>
-                <h4 className="flex items-center gap-2 py-2 text-[12px] font-medium text-[var(--dsw-alias-label-secondary)]">
+              <section className="flex flex-col gap-2">
+                <h4 className="m-0 flex items-center gap-2 text-[12px] font-medium leading-[18px] text-[var(--dsw-alias-label-secondary)]">
                   {disabledHeading}
-                  <CountBadge count={disabledInTab.length} />
+                  <Tag tone="neutral">{disabledInTab.length}</Tag>
                 </h4>
                 {visibleDisabled.map(row)}
                 {!showAllDisabled && disabledInTab.length > 30 && (
-                  <div className="pt-2 text-center">
-                    <Button variant="ghost" onClick={() => setShowAllDisabled(true)}>{t('lobe.providerModels.list.disabledActions.showMore')}</Button>
+                  <div className="pt-1 text-center">
+                    <Button variant="ghost" size="sm" onClick={() => setShowAllDisabled(true)}>{t('lobe.providerModels.list.disabledActions.showMore')}</Button>
                   </div>
                 )}
               </section>
             )}
             {filtered.length === 0 && (
-              <p className="py-8 text-center text-[12px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.modelEmpty')}</p>
+              <p className="m-0 rounded-[var(--dsw-radius-lg)] border border-dashed border-[var(--dsw-alias-border-l3)] p-3 text-center text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.modelEmpty')}</p>
             )}
           </>
         )}
