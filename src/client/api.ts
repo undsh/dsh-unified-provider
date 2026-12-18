@@ -4,8 +4,10 @@ import {
   getApiUnifiedProviderState,
   postApiUnifiedProviderModelsDelete,
   postApiUnifiedProviderModelsEnabled,
+  postApiUnifiedProviderModelsFetch,
   postApiUnifiedProviderModelsSave,
   postApiUnifiedProviderProvidersApiKey,
+  postApiUnifiedProviderProvidersCheck,
   postApiUnifiedProviderProvidersConfig,
   postApiUnifiedProviderProvidersEnabled,
 } from './apis/index'
@@ -26,6 +28,16 @@ export interface CredentialView {
 export interface ClientStatePayload {
   state: UnifiedProviderState
   credentials: Record<string, CredentialView>
+}
+
+export interface ProviderCheckResult {
+  ok: boolean
+  error?: string
+}
+
+export interface ProviderFetchResult extends ClientStatePayload {
+  added: number
+  total: number
 }
 
 function apiError(value: unknown): string | undefined {
@@ -75,4 +87,12 @@ export function saveModelRequest(providerId: string, modelId: string, create: bo
 
 export function deleteModelRequest(providerId: string, modelId: string): Promise<ClientStatePayload> {
   return readResult<ClientStatePayload>(postApiUnifiedProviderModelsDelete({ providerId, modelId }))
+}
+
+export function checkProviderRequest(providerId: string): Promise<ProviderCheckResult> {
+  return readResult<ProviderCheckResult>(postApiUnifiedProviderProvidersCheck({ providerId }))
+}
+
+export function fetchProviderModelsRequest(providerId: string): Promise<ProviderFetchResult> {
+  return readResult<ProviderFetchResult>(postApiUnifiedProviderModelsFetch({ providerId }))
 }

@@ -3,12 +3,14 @@ import type { CatalogModel, ProviderState } from '../../types/provider'
 import type { ClientStatePayload } from '../api'
 import type { ClientTranslate } from '../locales'
 import { useEffect, useMemo, useState } from 'react'
-import { deleteModelRequest, saveModelRequest, setModelEnabledRequest } from '../api'
+import { deleteModelRequest, fetchProviderModelsRequest, saveModelRequest, setModelEnabledRequest } from '../api'
 import {
   Button,
   Checkbox,
   IconEditOutlineRegular,
+  IconLoadingOutlineRegular,
   IconPlusOutlineRegular,
+  IconRefreshOutlineRegular,
   IconSearchOutlineRegular,
   Input,
   Modal,
@@ -223,17 +225,20 @@ export interface ModelListProps {
   providerState: ProviderState | undefined
   models: CatalogModel[]
   catalogModelIds: ReadonlySet<string>
+  canFetchModels: boolean
   t: ClientTranslate
   onUpdated: (payload: ClientStatePayload) => void
 }
 
-export function ModelList({ providerId, providerState, models, catalogModelIds, t, onUpdated }: ModelListProps): ReactElement {
+export function ModelList({ providerId, providerState, models, catalogModelIds, canFetchModels, t, onUpdated }: ModelListProps): ReactElement {
   const [tab, setTab] = useState<string>('all')
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<{ model?: CatalogModel, id: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busyModel, setBusyModel] = useState<string | null>(null)
   const [showAllDisabled, setShowAllDisabled] = useState(false)
+  const [fetching, setFetching] = useState(false)
+  const [fetchMessage, setFetchMessage] = useState<string | null>(null)
 
   const counts = useMemo(() => {
     const result: Record<string, number> = { all: models.length }
@@ -281,6 +286,23 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
 
   function closeEditor(): void {
     setEditing(null)
+  }
+
+  async function fetchModels(): Promise<void> {
+    setFetching(true)
+    setError(null)
+    setFetchMessage(null)
+    try {
+      const next = await fetchProviderModelsRequest(providerId)
+      onUpdated(next)
+      setFetchMessage(next.added > 0 ? t('provider.fetchModelsDone', { count: next.added }) : t('provider.fetchModelsEmpty'))
+    }
+    catch (cause) {
+      setError(t('provider.fetchModelsFail', { message: cause instanceof Error ? cause.message : String(cause) }))
+    }
+    finally {
+      setFetching(false)
+    }
   }
 
   function row(model: CatalogModel): ReactElement {
@@ -333,6 +355,7 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
   return (
     <section className="flex flex-col gap-3">
       {error !== null && <Alert>{error}</Alert>}
+      {fetchMessage !== null && <Alert tone="success">{fetchMessage}</Alert>}
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="mr-auto text-[14px] font-medium leading-[22px] text-[var(--dsw-alias-label-primary)]">{t('provider.models')}</h3>
         <Input
@@ -342,6 +365,17 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
           icon={<IconSearchOutlineRegular />}
           className="w-[190px]"
         />
+        {canFetchModels && (
+          <Button
+            variant="outline"
+            size="sm"
+            icon={fetching ? <IconLoadingOutlineRegular className="animate-spin" /> : <IconRefreshOutlineRegular />}
+            disabled={fetching}
+            onClick={() => void fetchModels()}
+          >
+            {fetching ? t('status.fetching') : t('provider.fetchModels')}
+          </Button>
+        )}
         <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular />} onClick={() => setEditing({ id: '' })}>{t('provider.addModel')}</Button>
       </div>
 

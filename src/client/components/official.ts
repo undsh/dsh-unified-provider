@@ -7,6 +7,7 @@ export {
   IconLinkOutlineRegular,
   IconLoadingOutlineRegular,
   IconPlusOutlineRegular,
+  IconRefreshOutlineRegular,
   IconSearchOutlineRegular,
   Input,
   Modal,

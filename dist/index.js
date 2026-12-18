@@ -73302,6 +73302,19 @@ const setModelEnabled = defineEventHandler(async (event) => {
 	const { service } = getServerOptions(event);
 	return service.setModelEnabled(providerId, modelId, enabled);
 });
+// src/server/routes/model.fetch.ts
+const fetchModels = defineEventHandler(async (event) => {
+	const providerId = requireString(requireRecord(await readBody(event), "body").providerId, "providerId");
+	const { service } = getServerOptions(event);
+	try {
+		return await service.fetchProviderModels(providerId);
+	} catch (error) {
+		throw new HTTPError({
+			status: 400,
+			message: error instanceof Error ? error.message : String(error)
+		});
+	}
+});
 // src/server/routes/model.save.ts
 const saveModel = defineEventHandler(async (event) => {
 	const body = requireRecord(await readBody(event), "body");
@@ -73322,6 +73335,12 @@ const setProviderApiKey = defineEventHandler(async (event) => {
 	});
 	const { service } = getServerOptions(event);
 	return service.setProviderApiKey(providerId, body.value);
+});
+// src/server/routes/provider.check.ts
+const checkProvider = defineEventHandler(async (event) => {
+	const providerId = requireString(requireRecord(await readBody(event), "body").providerId, "providerId");
+	const { service } = getServerOptions(event);
+	return service.checkProvider(providerId);
 });
 // src/server/routes/provider.config.ts
 const updateProviderConfig = defineEventHandler(async (event) => {
@@ -73369,6 +73388,8 @@ const server = defineWebServer((app) => {
 	app.post("/api/unified-provider/models/enabled", setModelEnabled);
 	app.post("/api/unified-provider/models/save", saveModel);
 	app.post("/api/unified-provider/models/delete", deleteModel);
+	app.post("/api/unified-provider/providers/check", checkProvider);
+	app.post("/api/unified-provider/models/fetch", fetchModels);
 });
 // src/service/paths.ts
 function resolveUnifiedProviderStatePath(env = process.env) {
@@ -74255,6 +74276,7 @@ var UnifiedProviderService = class {
 					providerId,
 					displayName: patch.displayName || modelId,
 					type,
+					source: typeof patch.source === "string" ? patch.source : "custom",
 					enabled: patch.enabled ?? true
 				};
 			} else if (existingCatalog && previous.customModels?.[modelId] === void 0) customModels[modelId] = {
@@ -74303,6 +74325,87 @@ var UnifiedProviderService = class {
 		});
 		await this.syncChatProfile(providerId);
 		return this.clientState();
+	}
+	async resolvedApiKey(providerId) {
+		try {
+			return (await this.ctx.credentials.resolve(asCredentialRef(this.credentialRefOf(providerId))))?.value;
+		} catch {
+			return;
+		}
+	}
+	async discoveryFor(providerId) {
+		const provider = providerOf(providerId);
+		if (provider === void 0) throw new Error("该服务商不是 LobeHub 目录中的服务商");
+		if (!providerSupportsChat(providerId)) throw new Error("该服务商不支持对话模型");
+		const providerState = this.store.current.providers[providerId];
+		const api = providerAiProtocol(provider, providerState);
+		if (api === void 0) throw new Error("该服务商的接口协议尚不支持 DSH 模型发现");
+		const configured = typeof providerState?.config?.baseURL === "string" ? providerState.config.baseURL : void 0;
+		const baseURL = configured !== void 0 && configured.length > 0 ? configured : defaultBaseURL(providerId);
+		if (baseURL === void 0) throw new Error("请先填写 API 代理地址");
+		const apiKey = providerRequiresApiKey(providerId) ? await this.resolvedApiKey(providerId) : void 0;
+		if (providerRequiresApiKey(providerId) && (apiKey === void 0 || apiKey.length === 0)) throw new Error("请先配置 API Key");
+		return {
+			baseURL,
+			api,
+			...apiKey === void 0 ? {} : { apiKey }
+		};
+	}
+	async checkProvider(providerId) {
+		await this.start();
+		try {
+			const request = await this.discoveryFor(providerId);
+			await this.ctx.llm.discoverModels("llm-pi-ai", request);
+			return { ok: true };
+		} catch (error) {
+			return {
+				ok: false,
+				error: error instanceof Error ? error.message : String(error)
+			};
+		}
+	}
+	async fetchProviderModels(providerId) {
+		await this.start();
+		const request = await this.discoveryFor(providerId);
+		const discovered = await this.ctx.llm.discoverModels("llm-pi-ai", request);
+		const result = await this.store.transact((draft) => {
+			const previous = draft.providers[providerId] ?? {};
+			const customModels = { ...previous.customModels ?? {} };
+			const catalogKeys = new Set(catalogModels().filter((model) => model.providerId === providerId).map((model) => model.id));
+			let added = 0;
+			for (const remote of discovered) {
+				if (catalogKeys.has(remote.id)) continue;
+				const existing = customModels[remote.id];
+				if (existing !== void 0 && existing.source !== "remote") continue;
+				if (existing === void 0) added++;
+				const abilities = {};
+				if (remote.inputModalities?.includes("image")) abilities.vision = true;
+				customModels[remote.id] = {
+					...existing ?? {},
+					id: remote.id,
+					providerId,
+					displayName: existing?.displayName ?? remote.name ?? remote.id,
+					type: "chat",
+					source: "remote",
+					enabled: existing?.enabled ?? false,
+					...remote.contextWindow === void 0 ? {} : { contextWindowTokens: remote.contextWindow },
+					...remote.maxTokens === void 0 ? {} : { maxOutput: remote.maxTokens },
+					...Object.keys(abilities).length === 0 ? {} : { abilities }
+				};
+			}
+			draft.providers[providerId] = {
+				...previous,
+				customModels,
+				updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+			};
+			return added;
+		});
+		await this.syncChatProfile(providerId);
+		return {
+			...await this.clientState(),
+			added: result,
+			total: discovered.length
+		};
 	}
 	async updateOfficialProfile(routeKey, profile) {
 		if (profile === null) await removePiAiProfile(this.ctx, routeKey);

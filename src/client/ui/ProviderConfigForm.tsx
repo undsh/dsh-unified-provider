@@ -1,16 +1,17 @@
 import type { ReactElement } from 'react'
-import type { CatalogProvider, ProviderConfigState, ProviderState } from '../../types/provider'
+import type { CatalogModel, CatalogProvider, ProviderConfigState, ProviderState } from '../../types/provider'
 import type { ClientStatePayload, CredentialView } from '../api'
 import type { ClientTranslate } from '../locales'
 import { useEffect, useState } from 'react'
-import { setProviderApiKeyRequest, updateProviderConfigRequest } from '../api'
+import { checkProviderRequest, setProviderApiKeyRequest, updateProviderConfigRequest } from '../api'
 import { Button, IconLinkOutlineRegular, Input, Switch, Tag } from '../components/official'
 import { providerNeedsKey } from '../data'
-import { Alert } from './controls'
+import { Alert, SelectInput } from './controls'
 
 export interface ProviderConfigFormProps {
   provider: CatalogProvider
   providerState: ProviderState | undefined
+  checkModels: CatalogModel[]
   credentials: CredentialView
   t: ClientTranslate
   onUpdated: (payload: ClientStatePayload) => void
@@ -32,12 +33,14 @@ function FieldLabel({ htmlFor, children }: { htmlFor?: string, children: ReactEl
   )
 }
 
-export function ProviderConfigForm({ provider, providerState, credentials, t, onUpdated }: ProviderConfigFormProps): ReactElement {
+export function ProviderConfigForm({ provider, providerState, checkModels, credentials, t, onUpdated }: ProviderConfigFormProps): ReactElement {
   const [apiKey, setApiKey] = useState('')
   const [baseURL, setBaseURL] = useState('')
   const [busy, setBusy] = useState<'key' | 'config' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [savedField, setSavedField] = useState<string | null>(null)
+  const [checkStatus, setCheckStatus] = useState<'idle' | 'checking' | 'passed' | 'failed'>('idle')
+  const [checkError, setCheckError] = useState('')
   const config = configOf(providerState)
   const needsKey = providerNeedsKey(provider)
   const configuredBaseURL = typeof config.baseURL === 'string' ? config.baseURL : ''
@@ -48,6 +51,16 @@ export function ProviderConfigForm({ provider, providerState, credentials, t, on
   const showFetchOnClient = !disableBrowser && (settings.defaultShowBrowserRequest === true || configuredBaseURL.length > 0 || credentials.configured)
   const enableResponseApi = config.enableResponseApi === true
   const fetchOnClient = config.fetchOnClient === true
+  const chatModels = checkModels.filter(model => model.type === 'chat')
+  const selectedCheckModel = (typeof config.checkModel === 'string' && config.checkModel.length > 0)
+    ? config.checkModel
+    : provider.checkModel ?? chatModels.find(model => model.enabled === true)?.id ?? chatModels[0]?.id ?? ''
+  const checkOptions = [...chatModels]
+  if (selectedCheckModel.length > 0 && !checkOptions.some(model => model.id === selectedCheckModel)) {
+    const fallback = checkModels.find(model => model.id === selectedCheckModel)
+    if (fallback !== undefined)
+      checkOptions.unshift(fallback)
+  }
 
   useEffect(() => {
     setBaseURL(configuredBaseURL)
@@ -57,6 +70,8 @@ export function ProviderConfigForm({ provider, providerState, credentials, t, on
     setApiKey('')
     setError(null)
     setSavedField(null)
+    setCheckStatus('idle')
+    setCheckError('')
   }, [provider.id])
 
   const baseURLDirty = baseURL.trim() !== configuredBaseURL
@@ -93,13 +108,33 @@ export function ProviderConfigForm({ provider, providerState, credentials, t, on
     }
   }
 
-  async function saveConfigPatch(patch: Record<string, unknown>, field: string): Promise<void> {
+  async function runCheck(): Promise<void> {
+    setCheckStatus('checking')
+    setCheckError('')
+    try {
+      const result = await checkProviderRequest(provider.id)
+      if (result.ok) {
+        setCheckStatus('passed')
+      }
+      else {
+        setCheckStatus('failed')
+        setCheckError(result.error ?? '')
+      }
+    }
+    catch (cause) {
+      setCheckStatus('failed')
+      setCheckError(messageOf(cause))
+    }
+  }
+
+  async function saveConfigPatch(patch: Record<string, unknown>, field: string | null): Promise<void> {
     setBusy('config')
     setError(null)
     setSavedField(null)
     try {
       onUpdated(await updateProviderConfigRequest(provider.id, patch))
-      setSavedField(field)
+      if (field !== null)
+        setSavedField(field)
     }
     catch (cause) {
       setError(messageOf(cause))
@@ -226,6 +261,36 @@ export function ProviderConfigForm({ provider, providerState, credentials, t, on
             disabled={busy !== null}
             label={t('lobe.providerModels.config.fetchOnClient.title')}
           />
+        </div>
+      )}
+
+      {checkOptions.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <FieldLabel>{t('lobe.providerModels.config.checker.title')}</FieldLabel>
+          <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">{t('provider.checkHint')}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <SelectInput
+              aria-label={t('lobe.providerModels.config.checker.title')}
+              value={selectedCheckModel}
+              onChange={event => void saveConfigPatch({ checkModel: event.target.value }, null)}
+              disabled={busy !== null || checkStatus === 'checking'}
+              className="min-w-0 flex-1"
+            >
+              {checkOptions.map(model => <option key={model.id} value={model.id}>{model.displayName || model.id}</option>)}
+            </SelectInput>
+            <Button
+              variant="outline"
+              disabled={busy !== null || checkStatus === 'checking' || apiKey.trim().length > 0 || baseURLDirty || selectedCheckModel.length === 0}
+              onClick={() => void runCheck()}
+            >
+              {checkStatus === 'checking' ? t('status.checking') : t('provider.check')}
+            </Button>
+          </div>
+          {(apiKey.trim().length > 0 || baseURLDirty) && (
+            <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-state-warn-label)]">{t('provider.checkSaveFirst')}</p>
+          )}
+          {checkStatus === 'passed' && <Alert tone="success">{t('provider.checkPass')}</Alert>}
+          {checkStatus === 'failed' && <Alert>{t('provider.checkFail', { message: checkError })}</Alert>}
         </div>
       )}
 

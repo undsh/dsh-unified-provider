@@ -7,11 +7,12 @@ import { catalogModels, catalogProviderIds, providerOf } from '../catalog/snapsh
 import {
   buildChatProfile,
   chatDirectoryEntries,
+  providerAiProtocol,
   readPiAiProfiles,
   removePiAiProfile,
   writePiAiProfile,
 } from './llm-profiles'
-import { protocolForProvider, providerRequiresApiKey, providerSupportsChat } from './lobehub-adapters'
+import { defaultBaseURL, protocolForProvider, providerRequiresApiKey, providerSupportsChat } from './lobehub-adapters'
 import { providerModels } from './provider-models'
 import { defaultApiKeyRef, providerRouteKey, UnifiedStateStore } from './state-store'
 
@@ -25,6 +26,16 @@ export interface CredentialStateView {
 export interface ClientStateView {
   state: UnifiedProviderState
   credentials: Record<string, CredentialStateView>
+}
+
+export interface ProviderCheckResult {
+  ok: boolean
+  error?: string
+}
+
+export interface ProviderFetchResult extends ClientStateView {
+  added: number
+  total: number
 }
 
 export interface ProviderConfigPatch {
@@ -416,6 +427,7 @@ export class UnifiedProviderService {
           providerId,
           displayName: patch.displayName || modelId,
           type,
+          source: typeof patch.source === 'string' ? patch.source : 'custom',
           enabled: patch.enabled ?? true,
         } as CatalogModel
       }
@@ -460,6 +472,92 @@ export class UnifiedProviderService {
     })
     await this.syncChatProfile(providerId)
     return this.clientState()
+  }
+
+  private async resolvedApiKey(providerId: string): Promise<string | undefined> {
+    try {
+      const resolved = await this.ctx.credentials.resolve(asCredentialRef(this.credentialRefOf(providerId)))
+      return resolved?.value
+    }
+    catch {
+      return undefined
+    }
+  }
+
+  private async discoveryFor(providerId: string): Promise<{ baseURL: string, api: string, apiKey?: string }> {
+    const provider = providerOf(providerId)
+    if (provider === undefined)
+      throw new Error('该服务商不是 LobeHub 目录中的服务商')
+    if (!providerSupportsChat(providerId))
+      throw new Error('该服务商不支持对话模型')
+    const providerState = this.store.current.providers[providerId]
+    const api = providerAiProtocol(provider, providerState)
+    if (api === undefined)
+      throw new Error('该服务商的接口协议尚不支持 DSH 模型发现')
+    const configured = typeof providerState?.config?.baseURL === 'string' ? providerState.config.baseURL : undefined
+    const baseURL = configured !== undefined && configured.length > 0 ? configured : defaultBaseURL(providerId)
+    if (baseURL === undefined)
+      throw new Error('请先填写 API 代理地址')
+    const apiKey = providerRequiresApiKey(providerId) ? await this.resolvedApiKey(providerId) : undefined
+    if (providerRequiresApiKey(providerId) && (apiKey === undefined || apiKey.length === 0))
+      throw new Error('请先配置 API Key')
+    return { baseURL, api, ...(apiKey === undefined ? {} : { apiKey }) }
+  }
+
+  async checkProvider(providerId: string): Promise<ProviderCheckResult> {
+    await this.start()
+    try {
+      const request = await this.discoveryFor(providerId)
+      await this.ctx.llm.discoverModels('llm-pi-ai', request)
+      return { ok: true }
+    }
+    catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  }
+
+  async fetchProviderModels(providerId: string): Promise<ProviderFetchResult> {
+    await this.start()
+    const request = await this.discoveryFor(providerId)
+    const discovered = await this.ctx.llm.discoverModels('llm-pi-ai', request)
+    const result = await this.store.transact((draft) => {
+      const previous = draft.providers[providerId] ?? {}
+      const customModels: Record<string, CatalogModel> = { ...(previous.customModels ?? {}) }
+      const catalogKeys = new Set(catalogModels().filter(model => model.providerId === providerId).map(model => model.id))
+      let added = 0
+      for (const remote of discovered) {
+        if (catalogKeys.has(remote.id))
+          continue
+        const existing = customModels[remote.id]
+        if (existing !== undefined && existing.source !== 'remote')
+          continue
+        if (existing === undefined)
+          added++
+        const abilities: Record<string, boolean> = {}
+        if (remote.inputModalities?.includes('image'))
+          abilities.vision = true
+        customModels[remote.id] = {
+          ...(existing ?? {}),
+          id: remote.id,
+          providerId,
+          displayName: existing?.displayName ?? remote.name ?? remote.id,
+          type: 'chat',
+          source: 'remote',
+          enabled: existing?.enabled ?? false,
+          ...(remote.contextWindow === undefined ? {} : { contextWindowTokens: remote.contextWindow }),
+          ...(remote.maxTokens === undefined ? {} : { maxOutput: remote.maxTokens }),
+          ...(Object.keys(abilities).length === 0 ? {} : { abilities }),
+        } as CatalogModel
+      }
+      draft.providers[providerId] = {
+        ...previous,
+        customModels,
+        updatedAt: new Date().toISOString(),
+      }
+      return added
+    })
+    await this.syncChatProfile(providerId)
+    return { ...(await this.clientState()), added: result, total: discovered.length }
   }
 
   async updateOfficialProfile(routeKey: string, profile: PiAiProviderProfile | null): Promise<void> {

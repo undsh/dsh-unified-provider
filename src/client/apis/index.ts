@@ -87,3 +87,25 @@ export async function postApiUnifiedProviderModelsDelete(body: Types.PostApiUnif
   })
   return response.json() as Promise<Types.PostApiUnifiedProviderModelsDeleteResponse>
 }
+
+/** @method post */
+export async function postApiUnifiedProviderProvidersCheck(body: Types.PostApiUnifiedProviderProvidersCheckBody, config?: RequestInit) {
+  const response = await fetch('/api/unified-provider/providers/check', {
+    headers: { 'Content-Type': 'application/json' },
+    method: 'post',
+    body: JSON.stringify(body),
+    ...config,
+  })
+  return response.json() as Promise<Types.PostApiUnifiedProviderProvidersCheckResponse>
+}
+
+/** @method post */
+export async function postApiUnifiedProviderModelsFetch(body: Types.PostApiUnifiedProviderModelsFetchBody, config?: RequestInit) {
+  const response = await fetch('/api/unified-provider/models/fetch', {
+    headers: { 'Content-Type': 'application/json' },
+    method: 'post',
+    body: JSON.stringify(body),
+    ...config,
+  })
+  return response.json() as Promise<Types.PostApiUnifiedProviderModelsFetchResponse>
+}

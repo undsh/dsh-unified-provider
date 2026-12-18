@@ -62,6 +62,7 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
   const description = t(`provider.description.${providerId}` as Parameters<ClientTranslate>[0]) || String(provider.description ?? '')
   const codingPlan = providerId.toLowerCase().endsWith('codingplan')
   const providerURL = typeof provider.url === 'string' ? provider.url : undefined
+  const canFetchModels = custom !== undefined || provider.settings?.showModelFetcher === true
 
   async function toggle(enabledNext: boolean): Promise<void> {
     setBusy(true)
@@ -104,7 +105,7 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
         </header>
 
         {error !== null && <Alert>{error}</Alert>}
-        <ProviderConfigForm provider={provider} providerState={providerState} credentials={credentials} t={t} onUpdated={onUpdated} />
+        <ProviderConfigForm provider={provider} providerState={providerState} checkModels={models} credentials={credentials} t={t} onUpdated={onUpdated} />
         {providerNeedsKey(provider) && (
           <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.chatHint')}</p>
         )}
@@ -116,6 +117,7 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
             providerState={providerState}
             models={models}
             catalogModelIds={catalogModelIds}
+            canFetchModels={canFetchModels}
             t={t}
             onUpdated={onUpdated}
           />

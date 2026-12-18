@@ -6,6 +6,8 @@ export type PostApiUnifiedProviderProvidersApiKeyResponse = unknown
 export type PostApiUnifiedProviderModelsEnabledResponse = unknown
 export type PostApiUnifiedProviderModelsSaveResponse = unknown
 export type PostApiUnifiedProviderModelsDeleteResponse = unknown
+export type PostApiUnifiedProviderProvidersCheckResponse = unknown
+export type PostApiUnifiedProviderModelsFetchResponse = unknown
 
 export interface PostApiUnifiedProviderProvidersEnabledBody {
   providerId: string
@@ -33,4 +35,10 @@ export interface PostApiUnifiedProviderModelsSaveBody {
 export interface PostApiUnifiedProviderModelsDeleteBody {
   providerId: string
   modelId: string
+}
+export interface PostApiUnifiedProviderProvidersCheckBody {
+  providerId: string
+}
+export interface PostApiUnifiedProviderModelsFetchBody {
+  providerId: string
 }

@@ -9,8 +9,10 @@ import { HTTPError } from 'h3'
 import { getCatalog } from './routes/catalog.get'
 import { deleteModel } from './routes/model.delete'
 import { setModelEnabled } from './routes/model.enabled'
+import { fetchModels } from './routes/model.fetch'
 import { saveModel } from './routes/model.save'
 import { setProviderApiKey } from './routes/provider.api-key'
+import { checkProvider } from './routes/provider.check'
 import { updateProviderConfig } from './routes/provider.config'
 import { setProviderEnabled } from './routes/provider.enabled'
 import { getState } from './routes/state.get'
@@ -49,4 +51,6 @@ export const server = defineWebServer<ServerOptions>((app) => {
   app.post('/api/unified-provider/models/enabled', setModelEnabled)
   app.post('/api/unified-provider/models/save', saveModel)
   app.post('/api/unified-provider/models/delete', deleteModel)
+  app.post('/api/unified-provider/providers/check', checkProvider)
+  app.post('/api/unified-provider/models/fetch', fetchModels)
 })
