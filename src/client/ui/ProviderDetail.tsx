@@ -26,6 +26,7 @@ export interface ProviderDetailProps {
   onUpdated: (payload: ClientStatePayload) => void
   onNearTokenSummaryChange?: (summary: NearTokenSummary) => void
   installNearToken?: () => Promise<NearTokenInstallOutcome>
+  setNearTokenEnabled?: (enabled: boolean) => Promise<NearTokenInstallOutcome>
 }
 
 function customCatalogProvider(id: string, state: ProviderState | undefined): CatalogProvider | undefined {
@@ -45,7 +46,7 @@ function customCatalogProvider(id: string, state: ProviderState | undefined): Ca
   }
 }
 
-export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated, onNearTokenSummaryChange, installNearToken }: ProviderDetailProps): ReactElement {
+export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated, onNearTokenSummaryChange, installNearToken, setNearTokenEnabled }: ProviderDetailProps): ReactElement {
   const builtin = catalog.snapshot.providers.find(provider => provider.id === providerId)
   const providerState = data.state.providers[providerId]
   const external = builtin === undefined && providerState?.customProvider === undefined && isNearTokenProvider(providerId) ? nearTokenProvider() : undefined
@@ -84,6 +85,13 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
   async function toggle(enabledNext: boolean): Promise<void> {
     setBusy(true)
     try {
+      if (providerId === 'neartoken' && setNearTokenEnabled !== undefined) {
+        const outcome = await setNearTokenEnabled(enabledNext)
+        if (outcome.kind === 'failed') {
+          showToast(outcome.message, 'error')
+          return
+        }
+      }
       onUpdated(await setProviderEnabledRequest(providerId, enabledNext))
     }
     catch (cause) {

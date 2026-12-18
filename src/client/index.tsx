@@ -6,7 +6,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ReactElement } from 'react'
 import { IconLayersOutlineRegular } from './components/official'
 import { dicts, NS } from './locales'
-import { ensureNearTokenPlugin } from './neartoken-install'
+import { ensureNearTokenPlugin, setNearTokenPluginEnabled } from './neartoken-install'
 import { UnifiedProviderSection } from './ui/UnifiedProviderSection'
 
 export const inject = ['slots', 'locale'] as const
@@ -25,7 +25,10 @@ export function apply(ctx: Context): void {
     order: 20,
     label: () => t('settings.title'),
     locale: NS,
-    inject: () => ({ installNearToken: () => ensureNearTokenPlugin(ctx) }),
+    inject: () => ({
+      installNearToken: () => ensureNearTokenPlugin(ctx),
+      setNearTokenEnabled: (enabled: boolean) => setNearTokenPluginEnabled(ctx, enabled),
+    }),
   }, UnifiedProviderSection))
   ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
     name: 'settings.section.icon',

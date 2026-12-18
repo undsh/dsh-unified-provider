@@ -16,6 +16,7 @@ export interface UnifiedProviderSectionProps {
   close: () => void
   t: ClientTranslate
   installNearToken?: () => Promise<NearTokenInstallOutcome>
+  setNearTokenEnabled?: (enabled: boolean) => Promise<NearTokenInstallOutcome>
 }
 
 function messageOf(error: unknown): string {
@@ -36,7 +37,7 @@ function PageHeader({ t, onAdd }: { t: ClientTranslate, onAdd?: () => void }): R
   )
 }
 
-function UnifiedProviderSectionBody({ t, installNearToken }: UnifiedProviderSectionProps): ReactElement {
+function UnifiedProviderSectionBody({ t, installNearToken, setNearTokenEnabled }: UnifiedProviderSectionProps): ReactElement {
   const showToast = useToast()
   const [catalog, setCatalog] = useState<CatalogPayload | null>(null)
   const [data, setData] = useState<ClientStatePayload | null>(null)
@@ -91,7 +92,16 @@ function UnifiedProviderSectionBody({ t, installNearToken }: UnifiedProviderSect
   async function toggleProvider(providerId: string, enabled: boolean): Promise<void> {
     setBusyProviderId(providerId)
     try {
+      if (providerId === 'neartoken' && setNearTokenEnabled !== undefined) {
+        const outcome = await setNearTokenEnabled(enabled)
+        if (outcome.kind === 'failed') {
+          showToast(outcome.message, 'error')
+          return
+        }
+      }
       setData(await setProviderEnabledRequest(providerId, enabled))
+      if (providerId === 'neartoken')
+        setReloadKey(value => value + 1)
     }
     catch (cause) {
       showToast(messageOf(cause), 'error')
@@ -150,6 +160,7 @@ function UnifiedProviderSectionBody({ t, installNearToken }: UnifiedProviderSect
               }}
               onNearTokenSummaryChange={setNearToken}
               installNearToken={installNearToken}
+              setNearTokenEnabled={setNearTokenEnabled}
             />
           )}
       {createOpen && (

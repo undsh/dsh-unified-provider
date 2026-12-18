@@ -98,3 +98,32 @@ export async function ensureNearTokenPlugin(ctx: Context): Promise<NearTokenInst
     return { kind: 'failed', message: error instanceof Error ? error.message : String(error) }
   }
 }
+
+/**
+ * Turn the separate NearToken bundle off or on through the same DSH Plugin
+ * Manager remote. Enabling reuses ensureNearTokenPlugin (install or enable);
+ * disabling calls setBundleEnabled so the switch is not just local UI state.
+ * @param ctx - client context that may expose remote.pluginManager.
+ * @param enabled - requested state for the NearToken bundle.
+ * @returns the same outcome vocabulary as install, for status/toast display.
+ */
+export async function setNearTokenPluginEnabled(ctx: Context, enabled: boolean): Promise<NearTokenInstallOutcome> {
+  if (enabled)
+    return ensureNearTokenPlugin(ctx)
+  const manager = pluginManagerOf(ctx)
+  if (manager === undefined)
+    return { kind: 'failed', message: 'plugin-manager-unavailable' }
+  try {
+    const result = await manager.setBundleEnabled(NEARTOKEN_PLUGIN_PACKAGE, false)
+    if (!result.ok)
+      return { kind: 'failed', message: failureOf(result.error, 'disable-failed') }
+    if (result.value.application === 'restart-required')
+      return { kind: 'restart-required' }
+    if (result.value.application === 'failed' || result.value.application === 'cancelled')
+      return { kind: 'failed', message: failureOf(result.value.error, result.value.application) }
+    return { kind: 'reload-required' }
+  }
+  catch (error) {
+    return { kind: 'failed', message: error instanceof Error ? error.message : String(error) }
+  }
+}
