@@ -31,8 +31,32 @@ export function protocolForProvider(provider: CatalogProvider): string | undefin
   return undefined
 }
 
+const DEFAULT_BASE_URL_OVERRIDES: Record<string, string> = {
+  aihubmix: 'https://aihubmix.com/v1',
+  minimax: 'https://api.minimaxi.com/v1',
+  moonshot: 'https://api.moonshot.cn/v1',
+  ollama: 'http://127.0.0.1:11434/v1',
+  zenmux: 'https://zenmux.ai/api/v1',
+}
+
+function usablePlaceholder(value: unknown): string | undefined {
+  if (typeof value !== 'string')
+    return undefined
+  const trimmed = value.trim()
+  if (!/^https?:\/\//iu.test(trimmed) || /[{}]|\byour\.|example\.com|YOUR_/u.test(trimmed))
+    return undefined
+  return URL.canParse(trimmed) ? trimmed.replace(/\/+$/u, '') : undefined
+}
+
 export function defaultBaseURL(providerId: string): string | undefined {
-  return PROVIDER_RUNTIME[providerId]?.baseURL
+  const override = DEFAULT_BASE_URL_OVERRIDES[providerId]
+  if (override !== undefined)
+    return override
+  const runtime = PROVIDER_RUNTIME[providerId]?.baseURL
+  if (runtime !== undefined)
+    return runtime
+  const proxyUrl = providerOf(providerId)?.settings?.proxyUrl
+  return usablePlaceholder(proxyUrl !== null && typeof proxyUrl === 'object' && !Array.isArray(proxyUrl) ? (proxyUrl as Record<string, unknown>).placeholder : undefined)
 }
 
 export function providerRequiresApiKey(providerId: string): boolean {

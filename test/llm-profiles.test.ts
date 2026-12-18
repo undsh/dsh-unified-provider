@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { providerOf } from '../src/catalog/snapshot'
+import { defaultBaseURL } from '../src/lib/lobehub-adapters'
 import { buildChatProfile, chatDirectoryEntries } from '../src/lib/pi-ai-profiles'
 
 describe('pi-ai chat profile projection', () => {
@@ -15,9 +16,20 @@ describe('pi-ai chat profile projection', () => {
   })
 
   it('does not project a provider with no default endpoint until the user supplies one', () => {
-    const provider = providerOf('opencodezen')!
+    const provider = providerOf('vertexai')!
     expect(buildChatProfile(provider, { enabled: true })).toBeUndefined()
-    expect(buildChatProfile(provider, { enabled: true, config: { baseURL: 'https://opencode.example/v1' } })).toBeDefined()
+    expect(buildChatProfile(provider, { enabled: true, config: { baseURL: 'https://vertex.example/v1' } })).toBeDefined()
+  })
+
+  it('resolves provider defaults for the previously missing OpenAI-compatible endpoints', () => {
+    expect(defaultBaseURL('opencodecodingplan')).toBe('https://opencode.ai/zen/go/v1')
+    expect(defaultBaseURL('opencodezen')).toBe('https://opencode.ai/zen/v1')
+    expect(defaultBaseURL('kimicodingplan')).toBe('https://api.kimi.com/coding')
+    expect(defaultBaseURL('minimax')).toBe('https://api.minimaxi.com/v1')
+    expect(defaultBaseURL('moonshot')).toBe('https://api.moonshot.cn/v1')
+    expect(defaultBaseURL('aihubmix')).toBe('https://aihubmix.com/v1')
+    expect(defaultBaseURL('zenmux')).toBe('https://zenmux.ai/api/v1')
+    expect(defaultBaseURL('ollama')).toBe('http://127.0.0.1:11434/v1')
   })
 
   it('exposes independent, declared configurable chat routes', () => {

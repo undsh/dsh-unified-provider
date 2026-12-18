@@ -426,9 +426,10 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
             size="sm"
             icon={fetching ? <IconLoadingOutlineRegular className="animate-spin" /> : <IconRefreshOutlineRegular />}
             disabled={fetching}
+            aria-busy={fetching}
             onClick={() => void fetchModels()}
           >
-            {fetching ? t('status.fetching') : t('provider.fetchModels')}
+            {t('provider.fetchModels')}
           </Button>
         )}
         <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular />} onClick={() => setEditing({ id: '' })}>{t('provider.addModel')}</Button>

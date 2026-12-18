@@ -367,18 +367,31 @@ export function NearTokenPanel({ t, onSummaryChange, installPlugin }: NearTokenP
       {status.configured
         ? (
             <div className="flex flex-col gap-2 rounded-[var(--dsw-radius-lg)] border-[0.5px] border-[var(--dsw-alias-border-l2)] px-3.5 py-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[14px] font-medium leading-[22px] text-[var(--dsw-alias-label-primary)]">
-                  {account === undefined ? t('provider.neartoken.accountTitle') : account.displayName || account.username || t('provider.neartoken.accountTitle')}
-                </span>
-                {account !== undefined && account.username.length > 0 && account.username !== account.displayName && (
-                  <span className="text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">
-                    @
-                    {account.username}
+              <div className="flex items-start gap-2">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                  <span className="text-[14px] font-medium leading-[22px] text-[var(--dsw-alias-label-primary)]">
+                    {account === undefined ? t('provider.neartoken.accountTitle') : account.displayName || account.username || t('provider.neartoken.accountTitle')}
                   </span>
-                )}
-                <Tag tone="success">{t('provider.neartoken.signedIn')}</Tag>
-                {account !== undefined && account.group.length > 0 && <Tag tone="neutral">{account.group}</Tag>}
+                  {account !== undefined && account.username.length > 0 && account.username !== account.displayName && (
+                    <span className="text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">
+                      @
+                      {account.username}
+                    </span>
+                  )}
+                  <Tag tone="success">{t('provider.neartoken.signedIn')}</Tag>
+                  {account !== undefined && account.group.length > 0 && <Tag tone="neutral">{account.group}</Tag>}
+                </div>
+                {confirming
+                  ? (
+                      <div className="flex flex-wrap items-center justify-end gap-1">
+                        <span className="text-[12px] leading-[18px] text-[var(--dsw-alias-state-error-primary)]">{t('provider.neartoken.disconnectConfirm')}</span>
+                        <Button variant="ghost" size="sm" className="text-[var(--dsw-alias-state-error-primary)]" disabled={busy} onClick={() => void disconnect()}>{t('provider.neartoken.disconnect')}</Button>
+                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(false)}>{t('action.cancel')}</Button>
+                      </div>
+                    )
+                  : (
+                      <Button variant="ghost" size="sm" className="ml-auto shrink-0 text-[var(--dsw-alias-state-error-primary)]" disabled={busy} onClick={() => setConfirming(true)}>{t('provider.neartoken.disconnect')}</Button>
+                    )}
               </div>
               {account !== undefined && (
                 <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-1 text-[12px] leading-[18px]">
@@ -404,19 +417,6 @@ export function NearTokenPanel({ t, onSummaryChange, installPlugin }: NearTokenP
                   ))}
                 </div>
               )}
-              <div className="flex flex-wrap items-center gap-2">
-                {confirming
-                  ? (
-                      <>
-                        <span className="mr-auto text-[12px] leading-[18px] text-[var(--dsw-alias-state-error-primary)]">{t('provider.neartoken.disconnectConfirm')}</span>
-                        <Button variant="ghost" className="text-[var(--dsw-alias-state-error-primary)]" disabled={busy} onClick={() => void disconnect()}>{t('provider.neartoken.disconnect')}</Button>
-                        <Button variant="ghost" disabled={busy} onClick={() => setConfirming(false)}>{t('action.cancel')}</Button>
-                      </>
-                    )
-                  : (
-                      <Button variant="ghost" className="text-[var(--dsw-alias-state-error-primary)]" disabled={busy} onClick={() => setConfirming(true)}>{t('provider.neartoken.disconnect')}</Button>
-                    )}
-              </div>
             </div>
           )
         : pending === undefined

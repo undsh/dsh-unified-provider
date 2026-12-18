@@ -43,6 +43,8 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
   const config = configOf(providerState)
   const needsKey = providerNeedsKey(provider)
   const configuredBaseURL = typeof config.baseURL === 'string' ? config.baseURL : ''
+  const defaultBaseURL = typeof provider.defaultBaseURL === 'string' ? provider.defaultBaseURL : ''
+  const effectiveBaseURL = configuredBaseURL.length > 0 ? configuredBaseURL : defaultBaseURL
   const settings = provider.settings ?? {}
   const showProxy = settings.proxyUrl !== undefined && settings.proxyUrl !== false
   const supportResponses = settings.supportResponsesApi === true
@@ -59,15 +61,15 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
   }
 
   useEffect(() => {
-    setBaseURL(configuredBaseURL)
-  }, [provider.id, configuredBaseURL])
+    setBaseURL(effectiveBaseURL)
+  }, [provider.id, effectiveBaseURL])
 
   useEffect(() => {
     setApiKey('')
     setCheckStatus('idle')
   }, [provider.id])
 
-  const baseURLDirty = baseURL.trim() !== configuredBaseURL
+  const baseURLDirty = baseURL.trim() !== effectiveBaseURL
 
   async function saveApiKey(): Promise<void> {
     const value = apiKey.trim()
@@ -187,13 +189,12 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
       {showProxy && (
         <div className="flex flex-col gap-1.5">
           <FieldLabel htmlFor="up-base-url">{t('lobe.providerModels.config.baseURL.title')}</FieldLabel>
-          <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">{t('provider.baseURLDescription')}</p>
           <div className="flex flex-wrap gap-2">
             <Input
               id="up-base-url"
               value={baseURL}
               onChange={event => setBaseURL(event.target.value)}
-              placeholder={t('lobe.providerModels.config.baseURL.placeholder')}
+              placeholder={defaultBaseURL || t('lobe.providerModels.config.baseURL.placeholder')}
               disabled={busy !== null}
               className="min-w-0 flex-1"
             />
