@@ -4,10 +4,10 @@ import type { ClientTranslate } from '../locales'
 import { useEffect, useState } from 'react'
 import { fetchCatalog, fetchClientState, setProviderEnabledRequest } from '../api'
 import { Button, IconLoadingOutlineRegular, IconPlusOutlineRegular } from '../components/official'
-import { Alert } from './controls'
 import { CreateProviderModal } from './CreateProviderModal'
 import { ProviderDetail } from './ProviderDetail'
 import { ProviderGrid } from './ProviderGrid'
+import { ToastHost, useToast } from './toast'
 
 export interface UnifiedProviderSectionProps {
   close: () => void
@@ -32,11 +32,11 @@ function PageHeader({ t, onAdd }: { t: ClientTranslate, onAdd?: () => void }): R
   )
 }
 
-export function UnifiedProviderSection({ t }: UnifiedProviderSectionProps): ReactElement {
+function UnifiedProviderSectionBody({ t }: UnifiedProviderSectionProps): ReactElement {
+  const showToast = useToast()
   const [catalog, setCatalog] = useState<CatalogPayload | null>(null)
   const [data, setData] = useState<ClientStatePayload | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [busyProviderId, setBusyProviderId] = useState<string | null>(null)
@@ -56,8 +56,11 @@ export function UnifiedProviderSection({ t }: UnifiedProviderSectionProps): Reac
         setData(nextData)
       },
       (cause: unknown) => {
-        if (alive && !controller.signal.aborted)
-          setError(messageOf(cause))
+        if (alive && !controller.signal.aborted) {
+          const message = messageOf(cause)
+          setError(message)
+          showToast(t('error.load', { message }), 'error')
+        }
       },
     ).finally(() => {
       if (alive)
@@ -67,16 +70,15 @@ export function UnifiedProviderSection({ t }: UnifiedProviderSectionProps): Reac
       alive = false
       controller.abort()
     }
-  }, [reloadKey])
+  }, [reloadKey, showToast, t])
 
   async function toggleProvider(providerId: string, enabled: boolean): Promise<void> {
     setBusyProviderId(providerId)
-    setActionError(null)
     try {
       setData(await setProviderEnabledRequest(providerId, enabled))
     }
     catch (cause) {
-      setActionError(messageOf(cause))
+      showToast(messageOf(cause), 'error')
     }
     finally {
       setBusyProviderId(null)
@@ -99,7 +101,6 @@ export function UnifiedProviderSection({ t }: UnifiedProviderSectionProps): Reac
     return (
       <div className="flex w-full min-w-0 max-w-[720px] flex-col gap-7 py-2 text-[var(--dsw-alias-label-primary)]">
         <PageHeader t={t} />
-        <Alert>{t('error.load', { message: error ?? t('status.loading') })}</Alert>
         <div><Button onClick={() => setReloadKey(value => value + 1)}>{t('action.retry')}</Button></div>
       </div>
     )
@@ -108,7 +109,6 @@ export function UnifiedProviderSection({ t }: UnifiedProviderSectionProps): Reac
   return (
     <div className="flex w-full min-w-0 max-w-[720px] flex-col gap-7 py-2 text-[var(--dsw-alias-label-primary)]">
       <PageHeader t={t} onAdd={selectedId === null ? () => setCreateOpen(true) : undefined} />
-      {actionError !== null && <Alert>{actionError}</Alert>}
       {selectedId === null
         ? (
             <ProviderGrid
@@ -130,7 +130,6 @@ export function UnifiedProviderSection({ t }: UnifiedProviderSectionProps): Reac
               onBack={() => setSelectedId(null)}
               onUpdated={(next) => {
                 setData(next)
-                setActionError(null)
               }}
             />
           )}
@@ -142,10 +141,17 @@ export function UnifiedProviderSection({ t }: UnifiedProviderSectionProps): Reac
             setData(next)
             setSelectedId(providerId)
             setCreateOpen(false)
-            setActionError(null)
           }}
         />
       )}
     </div>
+  )
+}
+
+export function UnifiedProviderSection(props: UnifiedProviderSectionProps): ReactElement {
+  return (
+    <ToastHost>
+      <UnifiedProviderSectionBody {...props} />
+    </ToastHost>
   )
 }

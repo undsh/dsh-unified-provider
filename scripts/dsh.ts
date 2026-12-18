@@ -93,10 +93,20 @@ async function ensureProfile(): Promise<void> {
  */
 async function ensureLinked(): Promise<void> {
   const manifest = readJson<{ dependencies?: Record<string, string> }>(join(PROFILE_DIR, 'package.json'))
-  if (manifest?.dependencies?.[PACKAGE_NAME] === LINK)
+  const pluginLinked = manifest?.dependencies?.[PACKAGE_NAME] === LINK
+  const tailwindInstalled = manifest?.dependencies?.['dsh-taiwind'] !== undefined
+  if (pluginLinked && tailwindInstalled)
     return
-  console.log(`[dev:dsh] linking ${PACKAGE_NAME} -> ${REPO_ROOT}`)
-  await dsh('plugin', '--profile', PROFILE, 'add', '--ignore-scripts', LINK)
+  const args = ['plugin', '--profile', PROFILE, 'add', '--ignore-scripts']
+  if (!pluginLinked) {
+    console.log(`[dev:dsh] linking ${PACKAGE_NAME} -> ${REPO_ROOT}`)
+    args.push(LINK)
+  }
+  if (!tailwindInstalled) {
+    console.log('[dev:dsh] installing dsh-taiwind@0.4.1 for the development profile')
+    args.push('dsh-taiwind@0.4.1')
+  }
+  await dsh(...args)
 }
 
 const children: ChildProcess[] = []

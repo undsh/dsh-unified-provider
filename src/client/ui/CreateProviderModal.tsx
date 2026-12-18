@@ -4,8 +4,8 @@ import type { ClientTranslate } from '../locales'
 import { useState } from 'react'
 import { createCustomProviderRequest } from '../api'
 import { Button, Input, Modal } from '../components/official'
-import { Alert } from './controls'
 import { SelectMenu } from './SelectMenu'
+import { useToast } from './toast'
 
 const SDK_OPTIONS = ['openai', 'anthropic', 'google', 'ollama', 'router'] as const
 const SDK_LABEL_KEYS: Record<string, Parameters<ClientTranslate>[0]> = {
@@ -16,12 +16,16 @@ const SDK_LABEL_KEYS: Record<string, Parameters<ClientTranslate>[0]> = {
   router: 'provider.sdk.router',
 }
 
-function Field({ label, hint, children }: { label: string, hint?: string, children: ReactElement }): ReactElement {
+function Field({ label, hint, hintError, children }: { label: string, hint?: string, hintError?: boolean, children: ReactElement }): ReactElement {
   return (
     <label className="flex flex-col gap-1.5 text-[12px] font-medium leading-[18px] text-[var(--dsw-alias-label-secondary)]">
       {label}
       {children}
-      {hint !== undefined && <span className="font-normal text-[var(--dsw-alias-label-tertiary)]">{hint}</span>}
+      {hint !== undefined && (
+        <span className={hintError === true ? 'font-normal text-[var(--dsw-alias-state-error-primary)]' : 'font-normal text-[var(--dsw-alias-label-tertiary)]'}>
+          {hint}
+        </span>
+      )}
     </label>
   )
 }
@@ -32,7 +36,14 @@ export interface CreateProviderModalProps {
   onCreated: (payload: ClientStatePayload, providerId: string) => void
 }
 
+interface FieldErrors {
+  id?: string
+  baseURL?: string
+  logo?: string
+}
+
 export function CreateProviderModal({ t, onCancel, onCreated }: CreateProviderModalProps): ReactElement {
+  const showToast = useToast()
   const [id, setId] = useState('')
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -40,23 +51,40 @@ export function CreateProviderModal({ t, onCancel, onCreated }: CreateProviderMo
   const [sdkType, setSdkType] = useState('openai')
   const [baseURL, setBaseURL] = useState('')
   const [apiKey, setApiKey] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [busy, setBusy] = useState(false)
+
+  function clearFieldError(field: keyof FieldErrors): void {
+    setFieldErrors(previous => previous[field] === undefined ? previous : { ...previous, [field]: undefined })
+  }
+
+  function changeId(value: string): void {
+    setId(value)
+    clearFieldError('id')
+  }
+
+  function changeLogo(value: string): void {
+    setLogo(value)
+    clearFieldError('logo')
+  }
+
+  function changeBaseURL(value: string): void {
+    setBaseURL(value)
+    clearFieldError('baseURL')
+  }
 
   async function submit(): Promise<void> {
     const providerId = id.trim()
-    if (!/^[\d_a-z-]+$/u.test(providerId)) {
-      setError(t('provider.idFieldHint'))
-      return
-    }
+    const errors: FieldErrors = {}
+    if (!/^[\d_a-z-]+$/u.test(providerId))
+      errors.id = t('provider.idFieldHint')
     try {
       const url = new URL(baseURL.trim())
       if (url.protocol !== 'http:' && url.protocol !== 'https:')
         throw new Error('protocol')
     }
     catch {
-      setError(t('provider.baseURLDescription'))
-      return
+      errors.baseURL = t('provider.baseURLDescription')
     }
     if (logo.trim().length > 0) {
       try {
@@ -65,12 +93,13 @@ export function CreateProviderModal({ t, onCancel, onCreated }: CreateProviderMo
           throw new Error('protocol')
       }
       catch {
-        setError(t('provider.logoField'))
-        return
+        errors.logo = 'Logo URL'
       }
     }
+    setFieldErrors(errors)
+    if (Object.keys(errors).length > 0)
+      return
     setBusy(true)
-    setError(null)
     try {
       const input: CreateCustomProviderInput = {
         id: providerId,
@@ -84,7 +113,11 @@ export function CreateProviderModal({ t, onCancel, onCreated }: CreateProviderMo
       onCreated(await createCustomProviderRequest(input), providerId)
     }
     catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      const message = cause instanceof Error ? cause.message : String(cause)
+      if (message.includes('ID 已存在'))
+        setFieldErrors({ id: message })
+      else
+        showToast(message, 'error')
     }
     finally {
       setBusy(false)
@@ -110,9 +143,8 @@ export function CreateProviderModal({ t, onCancel, onCreated }: CreateProviderMo
       )}
     >
       <div className="flex flex-col gap-3.5">
-        {error !== null && <Alert>{error}</Alert>}
-        <Field label={`${t('provider.id')} *`} hint={t('provider.idFieldHint')}>
-          <Input value={id} onChange={event => setId(event.target.value)} disabled={busy} placeholder="my-provider" autoCapitalize="none" spellCheck={false} />
+        <Field label={`${t('provider.id')} *`} hint={t('provider.idFieldHint')} hintError={fieldErrors.id !== undefined}>
+          <Input value={id} onChange={event => changeId(event.target.value)} disabled={busy} placeholder="my-provider" autoCapitalize="none" spellCheck={false} aria-invalid={fieldErrors.id !== undefined} />
         </Field>
         <Field label={t('provider.name')}>
           <Input value={name} onChange={event => setName(event.target.value)} disabled={busy} placeholder={t('provider.name')} />
@@ -120,8 +152,8 @@ export function CreateProviderModal({ t, onCancel, onCreated }: CreateProviderMo
         <Field label={t('provider.descriptionField')}>
           <Input value={description} onChange={event => setDescription(event.target.value)} disabled={busy} />
         </Field>
-        <Field label={t('provider.logoField')}>
-          <Input value={logo} onChange={event => setLogo(event.target.value)} disabled={busy} placeholder="https://example.com/logo.png" />
+        <Field label={t('provider.logoField')} hint={fieldErrors.logo} hintError={fieldErrors.logo !== undefined}>
+          <Input value={logo} onChange={event => changeLogo(event.target.value)} disabled={busy} placeholder="https://example.com/logo.png" aria-invalid={fieldErrors.logo !== undefined} />
         </Field>
         <Field label={`${t('provider.protocol')} *`}>
           <SelectMenu
@@ -133,8 +165,8 @@ export function CreateProviderModal({ t, onCancel, onCreated }: CreateProviderMo
             className="w-full"
           />
         </Field>
-        <Field label={`${t('lobe.providerModels.config.baseURL.title')} *`} hint={t('provider.baseURLDescription')}>
-          <Input value={baseURL} onChange={event => setBaseURL(event.target.value)} disabled={busy} placeholder={t('lobe.providerModels.config.baseURL.placeholder')} />
+        <Field label={`${t('lobe.providerModels.config.baseURL.title')} *`} hint={t('provider.baseURLDescription')} hintError={fieldErrors.baseURL !== undefined}>
+          <Input value={baseURL} onChange={event => changeBaseURL(event.target.value)} disabled={busy} placeholder={t('lobe.providerModels.config.baseURL.placeholder')} aria-invalid={fieldErrors.baseURL !== undefined} />
         </Field>
         <Field label={t('lobe.providerModels.config.apiKey.title')}>
           <Input type="password" autoComplete="new-password" value={apiKey} onChange={event => setApiKey(event.target.value)} disabled={busy} placeholder={t('lobe.providerModels.config.apiKey.placeholder', { name: name.trim() || id.trim() || 'Provider' })} />

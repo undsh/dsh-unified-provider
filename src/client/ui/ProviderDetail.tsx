@@ -6,12 +6,12 @@ import { useEffect, useState } from 'react'
 import { setProviderEnabledRequest } from '../api'
 import { Button, IconChevronLeftOutlineRegular, IconLinkOutlineRegular, IconSettingsOutlineRegular, Switch, Tag } from '../components/official'
 import { providerModels } from '../data'
-import { Alert } from './controls'
 import { EditCustomProviderModal } from './EditCustomProviderModal'
 import { ModelList } from './ModelList'
 import { OAuthPanel } from './OAuthPanel'
 import { ProviderLogo } from './provider-icons'
 import { ProviderConfigForm } from './ProviderConfigForm'
+import { useToast } from './toast'
 
 export interface ProviderDetailProps {
   providerId: string
@@ -44,13 +44,14 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
   const providerState = data.state.providers[providerId]
   const custom = builtin === undefined ? customCatalogProvider(providerId, providerState) : undefined
   const provider = builtin ?? custom
+  const showToast = useToast()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [editOpen, setEditOpen] = useState(false)
 
   useEffect(() => {
-    setError(null)
-  }, [providerId])
+    if (provider === undefined)
+      showToast(t('error.load', { message: providerId }), 'error')
+  }, [providerId, provider === undefined, showToast, t])
 
   if (provider === undefined) {
     return (
@@ -58,7 +59,6 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
         <div>
           <Button variant="ghost" size="sm" icon={<IconChevronLeftOutlineRegular />} onClick={onBack}>{t('settings.back')}</Button>
         </div>
-        <Alert>{t('error.load', { message: providerId })}</Alert>
       </div>
     )
   }
@@ -75,12 +75,11 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
 
   async function toggle(enabledNext: boolean): Promise<void> {
     setBusy(true)
-    setError(null)
     try {
       onUpdated(await setProviderEnabledRequest(providerId, enabledNext))
     }
     catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      showToast(cause instanceof Error ? cause.message : String(cause), 'error')
     }
     finally {
       setBusy(false)
@@ -116,7 +115,6 @@ export function ProviderDetail({ providerId, catalog, data, t, onBack, onUpdated
           <Switch checked={enabled} onChange={checked => void toggle(checked)} disabled={busy} label={`${t('provider.enabledToggle')} ${provider.name}`} />
         </header>
 
-        {error !== null && <Alert>{error}</Alert>}
         {isOAuth
           ? <OAuthPanel providerId={providerId} t={t} onUpdated={onUpdated} />
           : <ProviderConfigForm provider={provider} providerState={providerState} checkModels={models} credentials={credentials} t={t} onUpdated={onUpdated} />}

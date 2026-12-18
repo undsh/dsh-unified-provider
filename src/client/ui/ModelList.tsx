@@ -21,9 +21,11 @@ import {
   Tag,
 } from '../components/official'
 import { isModelEnabled } from '../data'
-import { Alert } from './controls'
+import { ExtendParamsSelect } from './ExtendParamsSelect'
 import { ModelAbilityIcons } from './ModelAbilityIcons'
+import { ModelLogo } from './ModelLogo'
 import { SelectMenu } from './SelectMenu'
+import { useToast } from './toast'
 
 const MODEL_TAB_KEYS = ['all', 'chat', 'image', 'video', 'embedding', 'asr', 'tts', 'text2music', 'decision'] as const
 const TAB_LABELS: Record<string, Parameters<ClientTranslate>[0]> = {
@@ -90,12 +92,19 @@ function ModelEditor({ providerId, model, builtin, t, onCancel, onSaved, onDelet
   const [type, setType] = useState(model?.type ?? 'chat')
   const [context, setContext] = useState(model?.contextWindowTokens === undefined ? '' : String(model.contextWindowTokens))
   const [maxOutput, setMaxOutput] = useState(model?.maxOutput === undefined ? '' : String(model.maxOutput))
-  const [abilities, setAbilities] = useState<Record<string, boolean>>({
-    vision: model?.abilities?.vision === true,
-    reasoning: model?.abilities?.reasoning === true,
-    functionCall: model?.abilities?.functionCall === true,
+  const [abilities, setAbilities] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {}
+    for (const [key, value] of Object.entries(model?.abilities ?? {})) {
+      if (typeof value === 'boolean')
+        initial[key] = value
+    }
+    return initial
   })
-  const [error, setError] = useState<string | null>(null)
+  const [extendParams, setExtendParams] = useState<string[]>(() => {
+    const raw = model?.settings?.extendParams
+    return Array.isArray(raw) ? raw.filter((value): value is string => typeof value === 'string') : []
+  })
+  const showToast = useToast()
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const create = model === undefined
@@ -106,12 +115,12 @@ function ModelEditor({ providerId, model, builtin, t, onCancel, onSaved, onDelet
 
   async function save(): Promise<void> {
     setBusy(true)
-    setError(null)
     try {
       const patch: Record<string, unknown> = {
         displayName: displayName.trim() || id.trim(),
         type,
         abilities,
+        settings: { ...(model?.settings ?? {}), extendParams },
         ...(context.trim() === '' ? { contextWindowTokens: null } : { contextWindowTokens: Number(context) }),
         ...(maxOutput.trim() === '' ? { maxOutput: null } : { maxOutput: Number(maxOutput) }),
       }
@@ -122,7 +131,7 @@ function ModelEditor({ providerId, model, builtin, t, onCancel, onSaved, onDelet
       onSaved(await saveModelRequest(providerId, id.trim(), create, patch))
     }
     catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      showToast(cause instanceof Error ? cause.message : String(cause), 'error')
     }
     finally {
       setBusy(false)
@@ -133,12 +142,11 @@ function ModelEditor({ providerId, model, builtin, t, onCancel, onSaved, onDelet
     if (model === undefined)
       return
     setBusy(true)
-    setError(null)
     try {
       onDeleted(await deleteModelRequest(providerId, model.id))
     }
     catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      showToast(cause instanceof Error ? cause.message : String(cause), 'error')
     }
     finally {
       setBusy(false)
@@ -180,7 +188,6 @@ function ModelEditor({ providerId, model, builtin, t, onCancel, onSaved, onDelet
       footer={footer}
     >
       <div className="flex flex-col gap-3.5">
-        {error !== null && <Alert>{error}</Alert>}
         <Field label={t('provider.modelId')}>
           <Input value={id} onChange={event => setId(event.target.value)} disabled={!create || busy} placeholder="gpt-4o" />
         </Field>
@@ -205,10 +212,34 @@ function ModelEditor({ providerId, model, builtin, t, onCancel, onSaved, onDelet
             <Input inputMode="numeric" value={maxOutput} onChange={event => setMaxOutput(event.target.value)} disabled={busy} placeholder="8192" />
           </Field>
         </div>
-        <div className="flex flex-col gap-2">
-          <Checkbox checked={abilities.vision === true} onChange={checked => updateAbility('vision', checked)} disabled={busy} label={t('provider.modelVisionLabel')} />
-          <Checkbox checked={abilities.reasoning === true} onChange={checked => updateAbility('reasoning', checked)} disabled={busy} label={t('provider.modelReasoningLabel')} />
-          <Checkbox checked={abilities.functionCall === true} onChange={checked => updateAbility('functionCall', checked)} disabled={busy} label={t('provider.modelFunctionCallLabel')} />
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[12px] font-medium leading-[18px] text-[var(--dsw-alias-label-secondary)]">
+            {t('lobe.providerModels.item.modelConfig.extendParams.title')}
+          </span>
+          <ExtendParamsSelect value={extendParams} onChange={setExtendParams} t={t} disabled={busy} />
+          <span className="text-[12px] font-normal leading-[18px] text-[var(--dsw-alias-label-tertiary)]">
+            {t('lobe.providerModels.item.modelConfig.extendParams.extra')}
+          </span>
+        </div>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-x-4 gap-y-2">
+          {([
+            ['functionCall', 'provider.modelFunctionCallLabel'],
+            ['vision', 'provider.modelVisionLabel'],
+            ['reasoning', 'provider.modelReasoningLabel'],
+            ['search', 'provider.ability.search'],
+            ['imageOutput', 'provider.ability.imageOutput'],
+            ['video', 'provider.ability.video'],
+            ['audio', 'provider.ability.audio'],
+            ['files', 'provider.ability.file'],
+          ] as const).map(([key, labelKey]) => (
+            <Checkbox
+              key={key}
+              checked={abilities[key] === true}
+              onChange={checked => updateAbility(key, checked)}
+              disabled={busy}
+              label={t(labelKey)}
+            />
+          ))}
         </div>
       </div>
     </Modal>
@@ -226,14 +257,13 @@ export interface ModelListProps {
 }
 
 export function ModelList({ providerId, providerState, models, catalogModelIds, canFetchModels, t, onUpdated }: ModelListProps): ReactElement {
+  const showToast = useToast()
   const [tab, setTab] = useState<string>('all')
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<{ model?: CatalogModel, id: string } | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const [busyModel, setBusyModel] = useState<string | null>(null)
   const [showAllDisabled, setShowAllDisabled] = useState(false)
   const [fetching, setFetching] = useState(false)
-  const [fetchMessage, setFetchMessage] = useState<string | null>(null)
   const [moreOpen, setMoreOpen] = useState(false)
   const [confirmAction, setConfirmAction] = useState<'reset' | 'clear' | null>(null)
   const [actionBusy, setActionBusy] = useState(false)
@@ -270,12 +300,11 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
 
   async function toggle(model: CatalogModel, enabled: boolean): Promise<void> {
     setBusyModel(model.id)
-    setError(null)
     try {
       onUpdated(await setModelEnabledRequest(providerId, model.id, enabled))
     }
     catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      showToast(cause instanceof Error ? cause.message : String(cause), 'error')
     }
     finally {
       setBusyModel(null)
@@ -288,13 +317,12 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
 
   async function runModelAction(action: 'reset' | 'clear'): Promise<void> {
     setActionBusy(true)
-    setError(null)
     try {
       onUpdated(action === 'reset' ? await resetModelsRequest(providerId) : await clearRemoteModelsRequest(providerId))
       setConfirmAction(null)
     }
     catch (cause) {
-      setError(t('provider.modelActionFail', { message: cause instanceof Error ? cause.message : String(cause) }))
+      showToast(t('provider.modelActionFail', { message: cause instanceof Error ? cause.message : String(cause) }), 'error')
     }
     finally {
       setActionBusy(false)
@@ -303,15 +331,13 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
 
   async function fetchModels(): Promise<void> {
     setFetching(true)
-    setError(null)
-    setFetchMessage(null)
     try {
       const next = await fetchProviderModelsRequest(providerId)
       onUpdated(next)
-      setFetchMessage(next.added > 0 ? t('provider.fetchModelsDone', { count: next.added }) : t('provider.fetchModelsEmpty'))
+      showToast(next.added > 0 ? t('provider.fetchModelsDone', { count: next.added }) : t('provider.fetchModelsEmpty'), next.added > 0 ? 'success' : 'info')
     }
     catch (cause) {
-      setError(t('provider.fetchModelsFail', { message: cause instanceof Error ? cause.message : String(cause) }))
+      showToast(t('provider.fetchModelsFail', { message: cause instanceof Error ? cause.message : String(cause) }), 'error')
     }
     finally {
       setFetching(false)
@@ -323,12 +349,13 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
     const context = formatTokens(model.contextWindowTokens)
     return (
       <div key={model.id} className="flex items-center gap-3 rounded-[var(--dsw-radius-lg)] border-[0.5px] border-[var(--dsw-alias-border-l4)] py-1.5 pl-3 pr-3">
+        <ModelLogo modelId={model.id} providerId={providerId} size={20} />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="truncate text-[13px] font-medium leading-5 text-[var(--dsw-alias-label-primary)]">{model.displayName || model.id}</span>
             <code className="max-w-full truncate rounded-[var(--dsw-radius-xs)] bg-[var(--dsw-alias-bg-layer-2)] px-1.5 py-0.5 font-mono text-[11px] leading-4 text-[var(--dsw-alias-label-secondary)]">{model.id}</code>
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] leading-4 text-[var(--dsw-alias-label-tertiary)]">
+          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] leading-4 text-[var(--dsw-alias-label-tertiary)]">
             <span>{typeLabel(t, String(model.type))}</span>
             {context !== null && (
               <span>
@@ -370,8 +397,6 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
 
   return (
     <section className="flex flex-col gap-3">
-      {error !== null && <Alert>{error}</Alert>}
-      {fetchMessage !== null && <Alert tone="success">{fetchMessage}</Alert>}
       {confirmAction !== null && (
         <div className="flex flex-wrap items-center gap-2 rounded-[10px] border-[0.5px] border-[var(--dsw-alias-border-l2)] px-3 py-2">
           <span className="mr-auto text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">

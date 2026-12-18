@@ -1,5 +1,64 @@
 # dsh-unified-provider
 
-LobeHub-style provider and model configuration for DeepSeek Harness.
+[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 LobeHub 风格「服务商」设置页。它在 DSH 设置中增加一个独立的 `服务商` section，保留官方 `模型` 页面，并把可用的 chat 服务商接到 DSH 官方 pi-ai adapter。
 
-This package is under active implementation. It adds a 服务商 settings section while keeping the official 模型 settings page.
+![服务商设置页](./docs/assets/providers.png)
+
+## 功能
+
+- **服务商网格**：按「已启用 / 未启用自定义 / 未启用」分组，响应式两列（可用宽度足够时三列），输入即筛选，不维护 LobeHub 的 provider 侧栏。
+- **服务商配置**：API Key 通过 DSH `ctx.credentials` 保存（从不写入插件 JSON 或返回浏览器）、代理地址、Responses API，以及真实连通性检查。
+- **模型列表**：按九个模型类型分 tab 并显示数量，搜索、启用/停用、添加/编辑/删除、从 `llm-pi-ai` 模型发现接口远程获取、清除获取的模型、重置所有修改、30 条分步展开。
+- **OAuth 服务商**：ChatGPT、GitHub Copilot、SuperGrok 不要求 API Key，使用 DSH 的 `ctx.authorization` 流程做设备码登录；默认直接选择设备码、自动打开浏览器、轮询、取消、断开。
+- **自定义服务商**：创建表单（id、名称、描述、Logo、协议、Base URL、可选 API Key），详情内编辑信息、删除；自定义服务商的模型同样参与对话路由和模型发现。
+- **DSH 集成**：启用的、配置完整的 chat 服务商写入 `llm-pi-ai` 的 `providers`。普通服务商使用独立的 `lobe-<providerId>` 路由；原生 OAuth 的 3 个服务商使用 pi-ai 的 `openai-codex` / `github-copilot` / `xai` 路由，因为这些路由才继承 pi-ai 的 OAuth 实现。官方 `模型` 页面可以看到和编辑这些 profile；编辑会回写本页状态。
+- **导入**：首次启动会把已有 `llm-pi-ai` profile 导入状态，保留原 route key 和 apiKeyEnv 引用，不复制密钥。
+- **无数据库**：非敏感状态保存在 `$DSH_HOME/state/unified-provider/state.json`（原子写入）；密钥只走 DSH credentials。
+
+服务商与模型清单来自 npm 上的官方 `model-bank` 包（当前依赖 `1.0.20261217035847`，来自 LobeHub 仓库）；运行时过滤掉 `lobehub` / `lobebase` 品牌后是 90 个服务商、1,981 个模型、9 种模型类型，**本仓不再 vendoring 这份清单**。更新依赖版本即可拿到新数据；模型页顶部的「获取模型列表」另外通过 DSH discovery 做远程拉取。供应商描述中英文和部分 UI 文案仍是来自 LobeHub 仓库的本地化 JSON 小文件。
+
+## 安装
+
+要求 DSH `0.3.0-rc.3`（或兼容的 `^0.3.0-rc.3`）。包发布后：
+
+```bash
+dsh plugin --profile web add dsh-unified-provider dsh-taiwind@0.4.1
+dsh --profile web
+```
+
+然后在 **设置 → 服务商** 打开。`cordis.patch.yml` 同时插入 `dsh-unified-provider` 与 `dsh-taiwind`。
+
+## 开发
+
+```bash
+pnpm install
+pnpm run build
+pnpm run typecheck
+pnpm run lint --fix
+pnpm run test -- --run
+```
+
+客户端是 `dist/client.cjs`（tsdown 的 CJS loader factory），Host 是 `dist/index.js`。`scripts/build-runtime.ts` 可从本地 LobeHub checkout 重新生成 base URL 映射；需要把 LobeHub 放在仓库同级的 `../lobehub`，或设置 `LOBEHUB_SOURCE`。
+
+隔离预览的 `DSH_HOME` 必须独立于日常使用的 profile：
+
+```bash
+pnpm run build
+pnpm pack --pack-destination temp
+DSH_HOME="$(mktemp -d)" dsh plugin --profile web add temp/dsh-unified-provider-0.1.0.tgz dsh-taiwind@0.4.1
+DSH_HOME="…" dsh web --no-open --port 0
+```
+
+## 官方页面的同步
+
+`llm-pi-ai` 是 Host 与官方 `模型` 页面共用的聊天服务商配置层。当前 provider 的路由键、profile 来源见 `docs/architecture.md`。我们在 `settings/document-updated` 时对比 profile 并更新插件状态；外部在官方页改了 API 地址、模型列表等后，刷新「服务商」页即可看到。已有 `llm-pi-ai` profile 会被导入（测试覆盖了内置 `openai` 路由与自定义 `legacy-test` 路由）。
+
+## 已知边界
+
+- 图片、视频、embedding、ASR、TTS、text2music、realtime、decision 模型可以配置、启用和编辑，但按设计不会进入 DSH 的 chat 模型选择器。
+- 只有能被 DSH `llm-pi-ai` 的四种配置协议表达的服务商才会被投影成 chat 路由；依赖特殊云 SDK/认证的 provider 不会凭空注册。真实连通性检查与模型发现目前走 DSH 的 discovery 接口，主要覆盖这四种 chat 协议（OAuth 路由由 pi-ai 自己的登录与模型目录负责）。
+- 模型数据固定到 `model-bank` 的依赖版本；升级依赖才会变化，不是实时同步。
+
+## 许可与署名
+
+本项目以 MIT 许可发布。第三方数据与图标见 [docs/third-party.md](./docs/third-party.md)。

@@ -4,8 +4,8 @@ import type { ClientTranslate } from '../locales'
 import { useEffect, useRef, useState } from 'react'
 import { fetchClientState, oauthRequest } from '../api'
 import { Button, Input, Tag } from '../components/official'
-import { Alert } from './controls'
 import { SelectMenu } from './SelectMenu'
+import { useToast } from './toast'
 
 export interface OAuthPanelProps {
   providerId: string
@@ -30,8 +30,8 @@ function openOAuthUrl(url: string, popupRef: React.MutableRefObject<Window | nul
 }
 
 export function OAuthPanel({ providerId, t, onUpdated }: OAuthPanelProps): ReactElement {
+  const showToast = useToast()
   const [status, setStatus] = useState<OAuthStatusView | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [answer, setAnswer] = useState('')
   const [confirming, setConfirming] = useState(false)
@@ -41,7 +41,6 @@ export function OAuthPanel({ providerId, t, onUpdated }: OAuthPanelProps): React
   useEffect(() => {
     let alive = true
     setStatus(null)
-    setError(null)
     setConfirming(false)
     void oauthRequest(providerId, 'status').then(
       (next) => {
@@ -49,14 +48,17 @@ export function OAuthPanel({ providerId, t, onUpdated }: OAuthPanelProps): React
           setStatus(next)
       },
       (cause: unknown) => {
-        if (alive)
-          setError(messageOf(cause))
+        if (alive) {
+          const message = messageOf(cause)
+          setStatus({ providerId, state: 'failed', signedIn: false, available: false, error: message })
+          showToast(message, 'error')
+        }
       },
     )
     return () => {
       alive = false
     }
-  }, [providerId])
+  }, [providerId, showToast])
 
   useEffect(() => {
     if (status === null || (status.state !== 'running' && status.state !== 'prompt'))
@@ -67,6 +69,8 @@ export function OAuthPanel({ providerId, t, onUpdated }: OAuthPanelProps): React
           if (next.url !== undefined)
             openOAuthUrl(next.url, popupRef, openedUrlRef)
           setStatus(next)
+          if (next.state === 'authorized')
+            showToast(t('lobe.providerModels.config.oauth.authorized'), 'success')
           if (next.signedIn) {
             try {
               onUpdated(await fetchClientState())
@@ -76,17 +80,20 @@ export function OAuthPanel({ providerId, t, onUpdated }: OAuthPanelProps): React
             }
           }
         },
-        (cause: unknown) => { setError(messageOf(cause)) },
+        (cause: unknown) => {
+          const message = messageOf(cause)
+          showToast(message, 'error')
+          setStatus(current => (current === null ? current : { ...current, state: 'failed', error: message }))
+        },
       )
     }, 1500)
     return () => {
       window.clearInterval(timer)
     }
-  }, [providerId, status?.state, onUpdated])
+  }, [providerId, status?.state, onUpdated, showToast, t])
 
   async function act(action: 'start' | 'answer' | 'cancel' | 'sign-out', value?: string): Promise<void> {
     setBusy(true)
-    setError(null)
     if (action === 'start') {
       openedUrlRef.current = null
       popupRef.current = window.open('about:blank', `dsh-unified-provider-oauth-${providerId}`, 'popup=yes,width=600,height=760')
@@ -103,6 +110,8 @@ export function OAuthPanel({ providerId, t, onUpdated }: OAuthPanelProps): React
       }
       setStatus(next)
       setAnswer('')
+      if (next.state === 'failed' && next.error !== undefined)
+        showToast(next.error, 'error')
       if (next.signedIn) {
         try {
           onUpdated(await fetchClientState())
@@ -111,12 +120,9 @@ export function OAuthPanel({ providerId, t, onUpdated }: OAuthPanelProps): React
           // The login itself succeeded; a later data refresh can catch up.
         }
       }
-      if (action === 'start') {
-        setError(null)
-      }
     }
     catch (cause) {
-      setError(messageOf(cause))
+      showToast(messageOf(cause), 'error')
       popupRef.current?.close()
       popupRef.current = null
     }
@@ -130,7 +136,7 @@ export function OAuthPanel({ providerId, t, onUpdated }: OAuthPanelProps): React
   }, [])
 
   if (status === null) {
-    return error !== null ? <Alert>{error}</Alert> : <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.oauthLoading')}</p>
+    return <p className="m-0 text-center text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.oauthLoading')}</p>
   }
 
   const active = status.state === 'running' || status.state === 'prompt'
@@ -142,7 +148,6 @@ export function OAuthPanel({ providerId, t, onUpdated }: OAuthPanelProps): React
 
   return (
     <div className="flex flex-col gap-2">
-      {error !== null && <Alert>{error}</Alert>}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-[14px] leading-[22px] text-[var(--dsw-alias-label-primary)]">{t('lobe.providerModels.config.oauth.title')}</span>
@@ -167,7 +172,8 @@ export function OAuthPanel({ providerId, t, onUpdated }: OAuthPanelProps): React
               : (
                   <Button
                     variant="primary"
-                    disabled={busy || !status.available}
+                    disabled={busy}
+                    title={status.available ? undefined : t('provider.oauthUnavailable')}
                     onClick={() => void act('start')}
                   >
                     {t('lobe.providerModels.config.oauth.connect')}
@@ -175,10 +181,6 @@ export function OAuthPanel({ providerId, t, onUpdated }: OAuthPanelProps): React
                 )}
         </div>
       </div>
-
-      {!status.available && !status.signedIn && (
-        <Alert tone="info">{t('provider.oauthUnavailable')}</Alert>
-      )}
 
       {confirming && status.signedIn && (
         <div className="flex flex-wrap items-center gap-2">
@@ -193,10 +195,10 @@ export function OAuthPanel({ providerId, t, onUpdated }: OAuthPanelProps): React
       )}
 
       {active && status.message !== undefined && (
-        <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">{status.message}</p>
+        <p className="m-0 text-center text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">{status.message}</p>
       )}
       {active && status.code !== undefined && (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col items-center gap-1 text-center">
           <span className="text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">{t('provider.oauthCode')}</span>
           <code className="rounded-[var(--dsw-radius-md)] bg-[var(--dsw-alias-bg-layer-2)] px-4 py-3 text-center font-mono text-[22px] font-semibold tracking-[0.25em] text-[var(--dsw-alias-label-primary)]">
             {status.code}
@@ -204,17 +206,14 @@ export function OAuthPanel({ providerId, t, onUpdated }: OAuthPanelProps): React
         </div>
       )}
       {active && status.url !== undefined && (
-        <div>
+        <div className="text-center">
           <a href={status.url} target="_blank" rel="noreferrer" className="text-[13px] leading-5 text-[var(--dsw-alias-brand-text)] hover:underline">
             {t('provider.oauthOpen')}
           </a>
         </div>
       )}
       {active && status.state === 'running' && status.message === undefined && (
-        <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.oauthPolling')}</p>
-      )}
-      {status.state === 'failed' && status.error !== undefined && (
-        <Alert>{status.error}</Alert>
+        <p className="m-0 text-center text-[12px] leading-[18px] text-[var(--dsw-alias-label-tertiary)]">{t('provider.oauthPolling')}</p>
       )}
       {status.prompt !== undefined && active && (
         <div className="flex flex-col gap-1.5">

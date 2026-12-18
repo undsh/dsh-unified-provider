@@ -18,5 +18,6 @@ export {
   Pill,
   Switch,
   Tag,
+  Toast,
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'

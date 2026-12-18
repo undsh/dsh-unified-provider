@@ -23,6 +23,9 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
 
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Install DSH and Playwright
         run: pnpm install -g @deepseek-ai/dsh@0.3.0-rc.3 && pnpm exec playwright install chromium
 

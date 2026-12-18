@@ -1,15 +1,39 @@
 import type { CatalogModel, CatalogProvider, CatalogSnapshot, LookupLabels, ModelType } from '../types/provider'
-import metaJson from './lobehub-catalog-meta.json'
-import catalogJson from './lobehub-catalog.json'
+import { LOBE_DEFAULT_MODEL_LIST } from 'model-bank'
+import { getDefaultModelProviderList } from 'model-bank/modelProviders'
 import labelsJson from './lobehub-labels.json'
+import descriptions from './lobehub-provider-descriptions.json'
 
-export const CATALOG = catalogJson as unknown as CatalogSnapshot
+const EXCLUDED = new Set(['lobehub', 'lobebase'])
+
+const providers = (getDefaultModelProviderList() as unknown as CatalogProvider[]).filter(provider => !EXCLUDED.has(provider.id))
+const providerIds = new Set(providers.map(provider => provider.id))
+const models = (LOBE_DEFAULT_MODEL_LIST as unknown as CatalogModel[]).filter(model => providerIds.has(model.providerId))
+
+const snapshot: CatalogSnapshot = {
+  source: {
+    repo: 'https://github.com/lobehub/lobehub/tree/main/packages/model-bank',
+    commit: 'npm:model-bank',
+    generatedAt: new Date().toISOString(),
+  },
+  excluded: [...EXCLUDED],
+  providers,
+  models,
+  providerDescriptions: descriptions as unknown as CatalogSnapshot['providerDescriptions'],
+}
+
+export const CATALOG = snapshot
 export const LABELS = labelsJson as unknown as LookupLabels
-export const SNAPSHOT_META = metaJson as unknown as {
-  commit: string
-  providers: number
-  models: number
-  types: Record<string, number>
+
+const types: Record<string, number> = {}
+for (const model of models)
+  types[String(model.type)] = (types[String(model.type)] ?? 0) + 1
+
+export const SNAPSHOT_META = {
+  commit: 'npm:model-bank',
+  providers: providers.length,
+  models: models.length,
+  types,
 }
 
 const providerIndex = new Map<string, CatalogProvider>(CATALOG.providers.map(provider => [provider.id, provider]))

@@ -73,19 +73,7 @@
     "test:e2e": "pnpm run build && vitest run --project e2e --run",
     "typecheck": "tsc",
     "genapi": "genapi",
-    "catalog": "tsx scripts/build-catalog.ts"
-  },
-  "scripts-info": {
-    "build": "Build the library for publishing",
-    "dev": "Rebuild on change during development",
-    "dev:dsh": "Boot a dev DSH instance with this plugin linked",
-    "lint": "Check for code style issues",
-    "prepack": "Build before publishing",
-    "release": "Bump version and publish a release",
-    "start": "Run the entry file",
-    "test": "Run the test suite",
-    "typecheck": "Check types",
-    "prepare": "Set up git hooks and skills"
+    "catalog:runtime": "tsx scripts/build-runtime.ts"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh": "^0.3.0-rc.3"
@@ -98,7 +86,9 @@
   "dependencies": {
     "dsh-h3": "^0.3.0",
     "dsh-taiwind": "^0.4.1",
-    "h3": "^2.0.8"
+    "h3": "^2.0.8",
+    "model-bank": "^1.0.20261217035847",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@antfu/eslint-config": "^9.1.0",
@@ -175,7 +165,6 @@
     "tsx": "^4.23.1",
     "typescript": "^6.0.3",
     "vite": "^8.1.5",
-    "vitest": "^4.1.12",
-    "zod": "^4.6.7"
+    "vitest": "^4.1.12"
   }
 }

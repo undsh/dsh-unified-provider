@@ -5,8 +5,8 @@ import type { ClientTranslate } from '../locales'
 import { useState } from 'react'
 import { deleteCustomProviderRequest, updateCustomProviderRequest } from '../api'
 import { Button, Input, Modal } from '../components/official'
-import { Alert } from './controls'
 import { SelectMenu } from './SelectMenu'
+import { useToast } from './toast'
 
 const SDK_OPTIONS = ['openai', 'anthropic', 'google', 'ollama', 'router'] as const
 const SDK_LABEL_KEYS: Record<string, Parameters<ClientTranslate>[0]> = {
@@ -36,20 +36,19 @@ export interface EditCustomProviderModalProps {
 }
 
 export function EditCustomProviderModal({ providerId, initial, t, onCancel, onUpdated, onDeleted }: EditCustomProviderModalProps): ReactElement {
+  const showToast = useToast()
   const [name, setName] = useState(initial.name)
   const [description, setDescription] = useState(initial.description ?? '')
   const [logo, setLogo] = useState(initial.logo ?? '')
   const [sdkType, setSdkType] = useState(initial.sdkType)
-  const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   async function save(): Promise<void> {
     setBusy(true)
-    setError(null)
     try {
       if (name.trim().length === 0) {
-        setError(t('provider.name'))
+        showToast(t('provider.name'), 'error')
         return
       }
       onUpdated(await updateCustomProviderRequest(providerId, {
@@ -60,7 +59,7 @@ export function EditCustomProviderModal({ providerId, initial, t, onCancel, onUp
       }))
     }
     catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      showToast(cause instanceof Error ? cause.message : String(cause), 'error')
     }
     finally {
       setBusy(false)
@@ -69,12 +68,12 @@ export function EditCustomProviderModal({ providerId, initial, t, onCancel, onUp
 
   async function remove(): Promise<void> {
     setBusy(true)
-    setError(null)
     try {
       onDeleted(await deleteCustomProviderRequest(providerId))
+      showToast(t('provider.deleteProviderSuccess'), 'success')
     }
     catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      showToast(cause instanceof Error ? cause.message : String(cause), 'error')
     }
     finally {
       setBusy(false)
@@ -111,7 +110,6 @@ export function EditCustomProviderModal({ providerId, initial, t, onCancel, onUp
           )}
     >
       <div className="flex flex-col gap-3.5">
-        {error !== null && <Alert>{error}</Alert>}
         <Field label={t('provider.id')}>
           <Input value={providerId} disabled />
         </Field>

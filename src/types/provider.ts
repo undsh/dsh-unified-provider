@@ -72,7 +72,6 @@ export type Locale = 'zh' | 'en'
 export interface ProviderConfigState {
   baseURL?: string
   checkModel?: string
-  fetchOnClient?: boolean
   enableResponseApi?: boolean
   headers?: Record<string, JsonValue>
   /** Provider-specific non-secret configuration (shared fields plus established names). */

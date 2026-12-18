@@ -46,3 +46,10 @@
 - Removing helper copy is intentional: do not re-add the DSH credentials note or the "chat models appear..." line on the service provider detail.
 - Connectivity check control and its selector sit on the right side of the row, with title/description on the left (same pattern as official setting rows).
 - The header's create-provider entry opens the LobeHub-layout provider form (id, name, description, logo, sdk, base URL, optional API key) using the official Modal.
+
+## Toast 与字段错误
+
+- 所有成功、失败、状态类提示都走官方 `@deepseek-ai/dsh-client-ui-primitives` 的 `Toast`（由 `src/client/ui/toast.tsx` 的 `ToastHost` / `useToast` 统一渲染），不要把提示框塞回页面 DOM。
+- 表单字段级校验用对应字段的辅助文字：错误时该 hint 变为错误色（例如创建自定义服务商时，只有非法 Base URL 的 `必须包含 http(s)://` 变红），不要再在表单顶部放全局红框。
+- 破坏性操作的确认文字/按钮与结构性的空状态、加载失败重试控件不属于 toast。
+- 模型能力图标使用统一 20px 的官方 `Tag` 方框（仅图标 + Tooltip），间距 2px；能力图标组与类型/上下文信息之间用 8px gap。

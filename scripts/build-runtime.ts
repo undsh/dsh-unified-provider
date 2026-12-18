@@ -4,7 +4,7 @@ import process from 'node:process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url))
-const lobehubRoot = resolve(process.env.LOBEHUB_SOURCE ?? 'G:/Projects/lobehub')
+const lobehubRoot = resolve(process.env.LOBEHUB_SOURCE ?? join(repoRoot, '..', 'lobehub'))
 const runtimeRoot = join(lobehubRoot, 'packages/model-runtime/src')
 const mapSource = await readFile(join(runtimeRoot, 'runtimeMap.ts'), 'utf8')
 

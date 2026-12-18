@@ -6,8 +6,8 @@ import { useEffect, useState } from 'react'
 import { checkProviderRequest, setProviderApiKeyRequest, updateProviderConfigRequest } from '../api'
 import { Button, IconLinkOutlineRegular, Input, Switch, Tag } from '../components/official'
 import { providerNeedsKey } from '../data'
-import { Alert } from './controls'
 import { SelectMenu } from './SelectMenu'
+import { useToast } from './toast'
 
 export interface ProviderConfigFormProps {
   provider: CatalogProvider
@@ -35,23 +35,18 @@ function FieldLabel({ htmlFor, children }: { htmlFor?: string, children: ReactEl
 }
 
 export function ProviderConfigForm({ provider, providerState, checkModels, credentials, t, onUpdated }: ProviderConfigFormProps): ReactElement {
+  const showToast = useToast()
   const [apiKey, setApiKey] = useState('')
   const [baseURL, setBaseURL] = useState('')
   const [busy, setBusy] = useState<'key' | 'config' | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [savedField, setSavedField] = useState<string | null>(null)
-  const [checkStatus, setCheckStatus] = useState<'idle' | 'checking' | 'passed' | 'failed'>('idle')
-  const [checkError, setCheckError] = useState('')
+  const [checkStatus, setCheckStatus] = useState<'idle' | 'checking'>('idle')
   const config = configOf(providerState)
   const needsKey = providerNeedsKey(provider)
   const configuredBaseURL = typeof config.baseURL === 'string' ? config.baseURL : ''
   const settings = provider.settings ?? {}
   const showProxy = settings.proxyUrl !== undefined && settings.proxyUrl !== false
   const supportResponses = settings.supportResponsesApi === true
-  const disableBrowser = settings.disableBrowserRequest === true
-  const showFetchOnClient = !disableBrowser && (settings.defaultShowBrowserRequest === true || configuredBaseURL.length > 0 || credentials.configured)
   const enableResponseApi = config.enableResponseApi === true
-  const fetchOnClient = config.fetchOnClient === true
   const chatModels = checkModels.filter(model => model.type === 'chat')
   const selectedCheckModel = (typeof config.checkModel === 'string' && config.checkModel.length > 0)
     ? config.checkModel
@@ -69,10 +64,7 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
 
   useEffect(() => {
     setApiKey('')
-    setError(null)
-    setSavedField(null)
     setCheckStatus('idle')
-    setCheckError('')
   }, [provider.id])
 
   const baseURLDirty = baseURL.trim() !== configuredBaseURL
@@ -82,13 +74,13 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
     if (value.length === 0)
       return
     setBusy('key')
-    setError(null)
     try {
       onUpdated(await setProviderApiKeyRequest(provider.id, value))
       setApiKey('')
+      showToast(`${t('action.save')} ${t('lobe.providerModels.config.apiKey.title')}`, 'success')
     }
     catch (cause) {
-      setError(messageOf(cause))
+      showToast(t('error.save', { message: messageOf(cause) }), 'error')
     }
     finally {
       setBusy(null)
@@ -97,12 +89,12 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
 
   async function removeApiKey(): Promise<void> {
     setBusy('key')
-    setError(null)
     try {
       onUpdated(await setProviderApiKeyRequest(provider.id, null))
+      showToast(t('provider.apiKeyRemove'), 'success')
     }
     catch (cause) {
-      setError(messageOf(cause))
+      showToast(t('error.save', { message: messageOf(cause) }), 'error')
     }
     finally {
       setBusy(null)
@@ -111,34 +103,32 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
 
   async function runCheck(): Promise<void> {
     setCheckStatus('checking')
-    setCheckError('')
     try {
       const result = await checkProviderRequest(provider.id)
       if (result.ok) {
-        setCheckStatus('passed')
+        showToast(t('provider.checkPass'), 'success')
       }
       else {
-        setCheckStatus('failed')
-        setCheckError(result.error ?? '')
+        showToast(t('provider.checkFail', { message: result.error ?? '' }), 'error')
       }
     }
     catch (cause) {
-      setCheckStatus('failed')
-      setCheckError(messageOf(cause))
+      showToast(t('provider.checkFail', { message: messageOf(cause) }), 'error')
+    }
+    finally {
+      setCheckStatus('idle')
     }
   }
 
   async function saveConfigPatch(patch: Record<string, unknown>, field: string | null): Promise<void> {
     setBusy('config')
-    setError(null)
-    setSavedField(null)
     try {
       onUpdated(await updateProviderConfigRequest(provider.id, patch))
       if (field !== null)
-        setSavedField(field)
+        showToast(`${t('action.save')} ${field}`, 'success')
     }
     catch (cause) {
-      setError(messageOf(cause))
+      showToast(t('error.save', { message: messageOf(cause) }), 'error')
     }
     finally {
       setBusy(null)
@@ -147,15 +137,6 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
 
   return (
     <div className="flex flex-col gap-3.5">
-      {error !== null && <Alert>{t('error.save', { message: error })}</Alert>}
-      {savedField !== null && (
-        <Alert tone="success">
-          {t('action.save')}
-          {' '}
-          {savedField}
-        </Alert>
-      )}
-
       {needsKey
         ? (
             <div className="flex flex-col gap-1.5">
@@ -246,25 +227,6 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
         </div>
       )}
 
-      {showFetchOnClient && (
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex flex-col gap-0.5">
-            <span className="text-[14px] font-normal leading-[22px] text-[var(--dsw-alias-label-primary)]">
-              {t('lobe.providerModels.config.fetchOnClient.title')}
-            </span>
-            <span className="text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">
-              {t('lobe.providerModels.config.fetchOnClient.desc')}
-            </span>
-          </div>
-          <Switch
-            checked={fetchOnClient}
-            onChange={checked => void saveConfigPatch({ fetchOnClient: checked }, t('lobe.providerModels.config.fetchOnClient.title'))}
-            disabled={busy !== null}
-            label={t('lobe.providerModels.config.fetchOnClient.title')}
-          />
-        </div>
-      )}
-
       {checkOptions.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-3">
@@ -295,8 +257,6 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
           {(apiKey.trim().length > 0 || baseURLDirty) && (
             <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-state-warn-label)]">{t('provider.checkSaveFirst')}</p>
           )}
-          {checkStatus === 'passed' && <Alert tone="success">{t('provider.checkPass')}</Alert>}
-          {checkStatus === 'failed' && <Alert>{t('provider.checkFail', { message: checkError })}</Alert>}
         </div>
       )}
     </div>

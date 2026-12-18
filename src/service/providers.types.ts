@@ -25,7 +25,6 @@ export interface ProviderFetchResult extends ClientStateView {
 export interface ProviderConfigPatch {
   baseURL?: string | null
   checkModel?: string | null
-  fetchOnClient?: boolean | null
   enableResponseApi?: boolean | null
   headers?: Record<string, string> | null
   [key: string]: unknown
