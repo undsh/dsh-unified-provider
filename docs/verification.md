@@ -50,3 +50,14 @@ Evidence from the installed packages:
 - The installed DSH package set has no image/audio/video/embedding generation service or client surface for model outputs; the session model picker is the chat `ctx.llm` adapter directory. Registering an image/audio/embedding model as a chat route would only fake selection and send the wrong payload to the wrong API.
 
 Making all model types usable natively in sessions therefore requires a DSH core modality contract and UI (or a separate product surface such as tools), not a configuration-only plugin. We did not fake it.
+
+## Post-review checks on current build (2026-12-18T15:17–15:20+08:00)
+
+Run after the Toast/model-bank build (`6e9d57c`), realtime-tab fix (`f8ad404`) and review record (`d06a27e`):
+
+- Expanded real DSH + Chromium E2E: **4 of 4 tests passed** (20.26 s). The new fourth test reloads into the real settings UI, opens an OpenAI model's editor, opens the official-menu 扩展参数 selector, selects `启用深度思考`, saves, and reads `settings.extendParams` back from `GET /api/unified-provider/state`. This verifies the editor and store path; it still does not claim the option changes pi-ai runtime behavior (it does not yet).
+- OAuth (`chatgpt`) start/status/cancel was re-run against the current build: all HTTP 200 and the status carried the real `https://auth.openai.com/codex/device` URL/code; cancelled. No account signed in.
+- Official 模型 page reverse sync was re-run: editing OpenAI's API 地址 to `https://api.openai.com/v1/` in the official editor changed our state `config.baseURL` to the same value while `enabled:true` and 50 overrides remained; a follow-up config call restored `https://api.openai.com/v1`. Browser console errors were empty.
+- Import was re-run on current build with the import fixture's plugin state removed: both original profiles came back as `importedProfiles` (`openai` route, `legacy-test` route → `imported-legacy-test` custom provider), with their apiKeyEnv refs, base URLs, enabled states and the 50 OpenAI model overrides / 1 legacy-chat model preserved.
+
+Remaining unchanged OPEN items: native session use of the 270 non-chat models; non-chat checks/fetch; special provider forms; batch/sort controls; extendParams runtime semantics; cross-vendor review.
