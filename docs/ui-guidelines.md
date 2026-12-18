@@ -25,7 +25,7 @@
 - 通用设置页的骨架：根容器纵向 flex、`gap: 28px`、上下 padding `8px 0`、宽度 100%、`max-width: 720px`；页标题 `18px / 28px / 500`；分组标题 `13px / 22px / 500`；分组到卡片 `gap: 10px`。
 - 设置卡片使用官方语义 token：`--dsw-alias-settings-card-fill`、`--dsw-alias-settings-card-stroke`、`--dsw-radius-xl` 和 0.5px 描边；不要在页面里另起一套白底、边框、颜色。
 - 服务商网格使用容器响应式列数：`grid-template-columns: repeat(auto-fill, minmax(220px, 1fr))`。当前设置面板宽度约 564px 时是两列；只有可用宽度足够（约 700px）才出现三列，不能按视口宽度断点硬切三列。
-- 网格横向 gap 12px、纵向 gap 16px（用户要求卡片上下不要太挤）；不要用固定 `min-height` 拉高卡片。
+- 网格横向 gap 12px、纵向 gap 24px（用户说的是卡片「上下之间」的间距，不是卡片内部文字）；卡片内部标题/描述/分隔线使用更紧的 6px gap。不要用固定 `min-height` 拉高卡片。
 - 服务商卡片纵向要紧凑：左右 `12px`，上下 `6px`，内部纵向 `gap: 8px`，分隔线后的 footer `padding-top: 6px`；不要设置过大的固定最小高度，也不要在文字两行时上下留明显空白。
 - 服务商图标 28px，容器不要用 `overflow-hidden` 裁切，也不要用会撑高行盒的额外 inline 包装。`@lobehub/icons` 有 `Color` 组件时用彩色版，其余用 Mono。
 - 详情页按 LobeHub 布局裸放在设置页面上，不要再用卡片把 ProviderConfig + ModelList 整体包起来；两段之间 24px。字段标题 `12px / 18px / 500`，说明 `12px / 18px`，控件与说明之间 `6px`。不要引入 LobeHub 自己的字体体系或颜色。
