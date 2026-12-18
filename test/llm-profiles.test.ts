@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { providerOf } from '../src/catalog/snapshot'
+import { providerRouteKey } from '../src/storage/state-store'
 import { defaultBaseURL } from '../src/lib/lobehub-adapters'
 import { buildChatProfile, chatDirectoryEntries } from '../src/lib/pi-ai-profiles'
 
@@ -30,6 +31,14 @@ describe('pi-ai chat profile projection', () => {
     expect(defaultBaseURL('aihubmix')).toBe('https://aihubmix.com/v1')
     expect(defaultBaseURL('zenmux')).toBe('https://zenmux.ai/api/v1')
     expect(defaultBaseURL('ollama')).toBe('http://127.0.0.1:11434/v1')
+  })
+
+  it('routes DeepSeek onto DSH official deepseek-official provider instead of a custom lobe profile', () => {
+    const provider = providerOf('deepseek')!
+    expect(providerRouteKey('deepseek', undefined)).toBe('deepseek-official')
+    expect(providerRouteKey('deepseek', { routeKey: 'lobe-deepseek', enabled: true })).toBe('deepseek-official')
+    expect(buildChatProfile(provider, { enabled: true, apiKeyRef: 'DEEPSEEK_API_KEY' })).toBeUndefined()
+    expect(chatDirectoryEntries(id => providerRouteKey(id, undefined)).some(entry => entry.provider === 'deepseek-official')).toBe(false)
   })
 
   it('exposes independent, declared configurable chat routes', () => {

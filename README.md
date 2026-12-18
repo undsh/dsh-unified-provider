@@ -15,6 +15,7 @@
 - **NearToken**：默认启用的普通「已启用服务商」，使用 `dsh-neartoken` 的账号登录和模型白名单；未安装 `dsh-neartoken` 时，详情页只在登录位置显示安装按钮（走 DSH Plugin Manager），安装启用后按钮变为登录。登录走站点设备授权，不在本插件里收集密码。
 - **自定义服务商**：创建表单（id、名称、描述、Logo、协议、Base URL、可选 API Key），详情内编辑信息、删除；自定义服务商的模型同样参与对话路由和模型发现。
 - **ASR / 官方语音输入**：启用的 OpenAI 兼容 ASR 模型会注册到 DSH `speechToText` 服务，官方 `@deepseek-ai/dsh-experimental-voice-input-bundle` 的识别服务下拉框可直接选择（如 OpenAI · Whisper / GPT-4o Mini Transcribe），录音通过该模型的 `/audio/transcriptions` 转写。
+- **DeepSeek 使用官方 provider**：我们的 DeepSeek 卡片不再创建单独的 `lobe-deepseek` profile，而是把 API Key 写入官方 `DEEPSEEK_API_KEY`，走 DSH 自带的 `deepseek-official`；启动时会移除旧的 `lobe-deepseek` 并迁移旧凭据引用。
 - **DSH 集成**：启用的、配置完整的 chat 服务商写入 `llm-pi-ai` 的 `providers`。普通服务商使用独立的 `lobe-<providerId>` 路由；原生 OAuth 的 3 个服务商使用 pi-ai 的 `openai-codex` / `github-copilot` / `xai` 路由，因为这些路由才继承 pi-ai 的 OAuth 实现。官方 `模型` 页面可以看到和编辑这些 profile；编辑会回写本页状态。
 - **导入**：首次启动会把已有 `llm-pi-ai` profile 导入状态，保留原 route key 和 apiKeyEnv 引用，不复制密钥。
 - **无数据库**：非敏感状态保存在 `$DSH_HOME/state/unified-provider/state.json`（原子写入）；密钥只走 DSH credentials。

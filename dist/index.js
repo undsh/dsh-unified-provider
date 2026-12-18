@@ -1385,6 +1385,14 @@ function isOAuthProviderId(providerId) {
 function oauthCredentialKey(routeKey) {
 	return `llm-pi-ai/${routeKey}`;
 }
+// src/lib/official-deepseek.ts
+/** DSH ships this provider itself; this plugin only configures its official API-key credential. */
+const OFFICIAL_DEEPSEEK_PROVIDER_ID = "deepseek";
+const OFFICIAL_DEEPSEEK_ROUTE_KEY = "deepseek-official";
+const OFFICIAL_DEEPSEEK_API_KEY_REF = "DEEPSEEK_API_KEY";
+function isOfficialDeepSeek(providerId) {
+	return providerId === OFFICIAL_DEEPSEEK_PROVIDER_ID;
+}
 // src/storage/state-store.ts
 function emptyState(now = (/* @__PURE__ */ new Date()).toISOString()) {
 	return {
@@ -1468,6 +1476,7 @@ function defaultApiKeyRef(routeKey) {
 	return `${routeKey.toUpperCase().replace(/[^A-Z0-9]+/gu, "_").replace(/^_+|_+$/gu, "")}_API_KEY`;
 }
 function providerRouteKey(providerId, provider) {
+	if (providerId === "deepseek" && (provider?.routeKey === void 0 || provider.routeKey === "lobe-deepseek")) return "deepseek-official";
 	return provider?.routeKey ?? oauthRouteKeyFor(providerId) ?? `lobe-${providerId}`;
 }
 // src/utils/provider-models.ts
@@ -1572,6 +1581,7 @@ function providerAiProtocol(provider, state) {
 	return protocol;
 }
 function buildChatProfile(provider, state) {
+	if (provider.id === "deepseek") return void 0;
 	const routeKey = providerRouteKey(provider.id, state);
 	const models = enabledModels(provider.id, state, "chat");
 	if (models.length === 0) return void 0;
@@ -1595,6 +1605,7 @@ function buildChatProfile(provider, state) {
 function chatDirectoryEntries(routeKeyOf) {
 	const entries = [];
 	for (const providerId of catalogProviderIds()) {
+		if (providerId === "deepseek") continue;
 		if (!providerSupportsChat(providerId)) continue;
 		const provider = providerOf(providerId);
 		if (provider === void 0) continue;
@@ -1771,6 +1782,7 @@ var ProviderRuntime = class {
 	}
 	async initialize() {
 		await this.store.load();
+		await this.migrateDeepSeekToOfficial();
 		await this.importOfficialProfiles();
 		this.installDirectory();
 		this.knownProfileRoutes = new Set(Object.keys(readPiAiProfiles(this.ctx).profiles));
@@ -1781,6 +1793,27 @@ var ProviderRuntime = class {
 			if (service === "speechToText") this.syncSpeechProviders();
 		});
 		await this.syncSpeechProviders();
+	}
+	/** DeepSeek is DSH's own provider (`deepseek-official`); switch legacy lobe-deepseek state to its official API-key credential. */
+	async migrateDeepSeekToOfficial() {
+		const previous = this.store.current.providers[OFFICIAL_DEEPSEEK_PROVIDER_ID];
+		if (previous === void 0) return;
+		const legacyRoute = previous.routeKey === void 0 ? "lobe-deepseek" : previous.routeKey;
+		if (legacyRoute !== "deepseek-official" && legacyRoute.startsWith("lobe-")) await removePiAiProfile(this.ctx, legacyRoute);
+		const legacyRef = previous.apiKeyRef ?? defaultApiKeyRef(legacyRoute);
+		if (legacyRef !== "DEEPSEEK_API_KEY") try {
+			if (!(await this.ctx.credentials.describe(asCredentialRef("DEEPSEEK_API_KEY"))).configured) {
+				const source = await this.ctx.credentials.resolve(asCredentialRef(legacyRef));
+				if (source?.value !== void 0 && source.value.length > 0) await this.ctx.credentials.set(asCredentialRef(OFFICIAL_DEEPSEEK_API_KEY_REF), source.value);
+			}
+		} catch {}
+		if (previous.routeKey !== "deepseek-official" || previous.apiKeyRef !== "DEEPSEEK_API_KEY") await this.store.transact((draft) => {
+			const current = draft.providers[OFFICIAL_DEEPSEEK_PROVIDER_ID];
+			if (current === void 0) return;
+			current.routeKey = OFFICIAL_DEEPSEEK_ROUTE_KEY;
+			current.apiKeyRef = OFFICIAL_DEEPSEEK_API_KEY_REF;
+			current.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+		});
 	}
 	syncSpeechProviders() {
 		this.speechSync = this.speechSync.then(() => this.reconcileSpeechProviders()).catch((error) => {
@@ -2019,9 +2052,7 @@ var ProviderRuntime = class {
 		const credentials = {};
 		const providerIds = /* @__PURE__ */ new Set([...catalogProviderIds(), ...Object.keys(state.providers)]);
 		for (const providerId of providerIds) {
-			const providerState = state.providers[providerId];
-			const routeKey = providerRouteKey(providerId, providerState);
-			const ref = providerState?.apiKeyRef ?? defaultApiKeyRef(routeKey);
+			const ref = this.credentialRefOf(providerId);
 			credentials[providerId] = await this.credentialStatus(ref);
 		}
 		return {
@@ -2049,6 +2080,7 @@ var ProviderRuntime = class {
 		return providerRouteKey(providerId, this.store.current.providers[providerId]);
 	}
 	credentialRefOf(providerId) {
+		if (isOfficialDeepSeek(providerId)) return OFFICIAL_DEEPSEEK_API_KEY_REF;
 		return this.store.current.providers[providerId]?.apiKeyRef ?? defaultApiKeyRef(this.routeKeyOf(providerId));
 	}
 	providerDefinition(providerId) {
@@ -2263,6 +2295,7 @@ var ProviderRuntime = class {
 	}
 	async syncChatProfile(providerId) {
 		await this.syncSpeechProviders();
+		if (isOfficialDeepSeek(providerId)) return;
 		const providerState = this.store.current.providers[providerId];
 		const provider = this.providerDefinition(providerId);
 		if (provider === void 0) return;

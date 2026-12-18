@@ -107,6 +107,8 @@ export function providerAiProtocol(provider: CatalogProvider, state: ProviderSta
 }
 
 export function buildChatProfile(provider: CatalogProvider, state: ProviderState | undefined): PiAiProviderProfile | undefined {
+  if (provider.id === 'deepseek')
+    return undefined
   const routeKey = providerRouteKey(provider.id, state)
   const models = enabledModels(provider.id, state, 'chat')
   if (models.length === 0)
@@ -135,6 +137,8 @@ export function buildChatProfile(provider: CatalogProvider, state: ProviderState
 export function chatDirectoryEntries(routeKeyOf: (providerId: string) => string): LlmConfigurableProvider[] {
   const entries: LlmConfigurableProvider[] = []
   for (const providerId of catalogProviderIds()) {
+    if (providerId === 'deepseek')
+      continue
     if (!providerSupportsChat(providerId))
       continue
     const provider = providerOf(providerId)

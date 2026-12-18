@@ -12,6 +12,7 @@ import { getServerContext } from 'dsh-h3/utils'
 import { catalogModels, catalogProviderIds, providerOf } from '../catalog/snapshot'
 import { defaultBaseURL, protocolForProvider, providerRequiresApiKey, providerSupportsChat } from '../lib/lobehub-adapters'
 import { isOAuthProviderId, lobeProviderIdForOAuthRoute, oauthCredentialKey } from '../lib/oauth-providers'
+import { isOfficialDeepSeek, OFFICIAL_DEEPSEEK_API_KEY_REF, OFFICIAL_DEEPSEEK_PROVIDER_ID, OFFICIAL_DEEPSEEK_ROUTE_KEY } from '../lib/official-deepseek'
 import {
   buildChatProfile,
   chatDirectoryEntries,
@@ -164,6 +165,7 @@ class ProviderRuntime {
 
   private async initialize(): Promise<void> {
     await this.store.load()
+    await this.migrateDeepSeekToOfficial()
     await this.importOfficialProfiles()
     this.installDirectory()
     this.knownProfileRoutes = new Set(Object.keys(readPiAiProfiles(this.ctx).profiles))
@@ -176,6 +178,40 @@ class ProviderRuntime {
         void this.syncSpeechProviders()
     })
     await this.syncSpeechProviders()
+  }
+
+  /** DeepSeek is DSH's own provider (`deepseek-official`); switch legacy lobe-deepseek state to its official API-key credential. */
+  private async migrateDeepSeekToOfficial(): Promise<void> {
+    const previous = this.store.current.providers[OFFICIAL_DEEPSEEK_PROVIDER_ID]
+    if (previous === undefined)
+      return
+    const legacyRoute = previous.routeKey === undefined ? 'lobe-deepseek' : previous.routeKey
+    if (legacyRoute !== OFFICIAL_DEEPSEEK_ROUTE_KEY && legacyRoute.startsWith('lobe-'))
+      await removePiAiProfile(this.ctx, legacyRoute)
+    const legacyRef = previous.apiKeyRef ?? defaultApiKeyRef(legacyRoute)
+    if (legacyRef !== OFFICIAL_DEEPSEEK_API_KEY_REF) {
+      try {
+        const target = await this.ctx.credentials.describe(asCredentialRef(OFFICIAL_DEEPSEEK_API_KEY_REF))
+        if (!target.configured) {
+          const source = await this.ctx.credentials.resolve(asCredentialRef(legacyRef))
+          if (source?.value !== undefined && source.value.length > 0)
+            await this.ctx.credentials.set(asCredentialRef(OFFICIAL_DEEPSEEK_API_KEY_REF), source.value)
+        }
+      }
+      catch {
+        // A missing legacy secret just means there is nothing to migrate; the UI will ask for the key again.
+      }
+    }
+    if (previous.routeKey !== OFFICIAL_DEEPSEEK_ROUTE_KEY || previous.apiKeyRef !== OFFICIAL_DEEPSEEK_API_KEY_REF) {
+      await this.store.transact((draft) => {
+        const current = draft.providers[OFFICIAL_DEEPSEEK_PROVIDER_ID]
+        if (current === undefined)
+          return
+        current.routeKey = OFFICIAL_DEEPSEEK_ROUTE_KEY
+        current.apiKeyRef = OFFICIAL_DEEPSEEK_API_KEY_REF
+        current.updatedAt = new Date().toISOString()
+      })
+    }
   }
 
   private syncSpeechProviders(): Promise<void> {
@@ -436,9 +472,7 @@ class ProviderRuntime {
     const credentials: Record<string, CredentialStateView> = {}
     const providerIds = new Set([...catalogProviderIds(), ...Object.keys(state.providers)])
     for (const providerId of providerIds) {
-      const providerState = state.providers[providerId]
-      const routeKey = providerRouteKey(providerId, providerState)
-      const ref = providerState?.apiKeyRef ?? defaultApiKeyRef(routeKey)
+      const ref = this.credentialRefOf(providerId)
       credentials[providerId] = await this.credentialStatus(ref)
     }
     return { state: structuredClone(state), credentials }
@@ -464,6 +498,8 @@ class ProviderRuntime {
   }
 
   private credentialRefOf(providerId: string): string {
+    if (isOfficialDeepSeek(providerId))
+      return OFFICIAL_DEEPSEEK_API_KEY_REF
     const provider = this.store.current.providers[providerId]
     return provider?.apiKeyRef ?? defaultApiKeyRef(this.routeKeyOf(providerId))
   }
@@ -708,6 +744,9 @@ class ProviderRuntime {
 
   async syncChatProfile(providerId: string): Promise<void> {
     await this.syncSpeechProviders()
+    // DeepSeek is owned by the host's `deepseek-official` provider; never create a second lobe- route or llm-pi-ai profile for it.
+    if (isOfficialDeepSeek(providerId))
+      return
     const state = this.store.current
     const providerState = state.providers[providerId]
     const provider = this.providerDefinition(providerId)

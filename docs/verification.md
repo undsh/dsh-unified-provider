@@ -106,3 +106,10 @@ The user asked that every DSH-unsupported feature be hidden by a documented cons
 - Extension params remain stored but not wired into pi-ai; after confirming LobeHub only stores flags and its switches are previews, no fake preview controls were kept visible.
 
 Verification: tsc clean, ESLint clean, unit tests 5 files / 19 passed. Updated real isolated DSH+Chromium E2E 4/4 passed (19.93 s): checks that ElevenLabs card is absent and that the model editor dialog has no 扩展参数 / 模型类型 / 最大上下文窗口 / 最大输出 Token labels. The developer-visible probe for this change is not a signed-in NearToken probe; that path remains untested with a real credential.
+
+## DeepSeek uses the official DSH provider (2026-12-18T18:08+08:00)
+
+- User reported the official 模型 page contained both `DeepSeek API` (official, unconfigured) and a separate custom DeepSeek row created by our old `lobe-deepseek` `llm-pi-ai` profile. Fixed by routing our DeepSeek catalogue card onto DSH's own `deepseek-official` route and `DEEPSEEK_API_KEY` credential.
+- `providerRouteKey('deepseek', …)` now targets `deepseek-official`; `syncChatProfile` and `buildChatProfile` never create an `llm-pi-ai` profile for it; `chatDirectoryEntries` no longer declares a second DeepSeek configurable provider. Startup migration removes the old `lobe-deepseek` profile, copies an existing legacy key (if any) to `DEEPSEEK_API_KEY` when that official ref is unconfigured, and stores `routeKey: deepseek-official`, `apiKeyRef: DEEPSEEK_API_KEY` in plugin state.
+- Live preview verification: after restart the preview state had `routeKey=deepseek-official`, `apiKeyRef=DEEPSEEK_API_KEY`; the official 模型 page showed only the official `DeepSeek API` row and no custom DeepSeek row. Setting a test key via `POST /api/unified-provider/providers/api-key` for `deepseek` flipped that official row from `未配置 API 密钥` to configured; clearing the test credential with `null` restored `未配置 API 密钥`.
+- Gates: tsc/lint clean, unit tests 5 files / 20 passed, real isolated DSH E2E 4/4 passed in 19.99 s, build/publint clean.

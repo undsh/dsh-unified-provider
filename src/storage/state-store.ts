@@ -110,6 +110,8 @@ export function defaultApiKeyRef(routeKey: string): string {
 }
 
 export function providerRouteKey(providerId: string, provider: ProviderState | undefined): string {
+  if (providerId === 'deepseek' && (provider?.routeKey === undefined || provider.routeKey === 'lobe-deepseek'))
+    return 'deepseek-official'
   return provider?.routeKey ?? oauthRouteKeyFor(providerId) ?? `lobe-${providerId}`
 }
 
