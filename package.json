@@ -1,7 +1,7 @@
 {
   "name": "dsh-unified-provider",
   "type": "module",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "packageManager": "pnpm@12.29.0",
   "description": "Manage 80 model providers in DeepSeek Harness, with custom gateways, model discovery, and speech recognition.",
   "author": "Hairy <wwu710632@gmail.com>",
@@ -62,7 +62,7 @@
   },
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
-    "dsh": "^0.3.0-rc.3"
+    "dsh": "^0.3.0-rc.1"
   },
   "scripts": {
     "build": "tsdown",
@@ -79,7 +79,7 @@
     "catalog:runtime": "tsx scripts/build-runtime.ts"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh": "^0.3.0-rc.3"
+    "@deepseek-ai/dsh": "^0.3.0-rc.1"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh": {

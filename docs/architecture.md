@@ -1,6 +1,6 @@
 # dsh-unified-provider architecture
 
-Status: implemented, DSH 0.3.0-rc.3.
+Minimum DSH version: `0.3.0-rc.1`. Development dependencies target `0.3.0-rc.3`.
 
 ## Scope
 

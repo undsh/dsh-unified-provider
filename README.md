@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Providers-80-176B54?style=flat-square" alt="80 个可选服务商">
-  <img src="https://img.shields.io/badge/DSH-0.3.0--rc.3-176B54?style=flat-square" alt="DSH 0.3.0-rc.3">
+  <img src="https://img.shields.io/badge/DSH-0.3.0--rc.1%2B-176B54?style=flat-square" alt="DSH 0.3.0-rc.1+">
   <img src="https://img.shields.io/badge/license-MIT-176B54?style=flat-square" alt="MIT 许可">
 </p>
 

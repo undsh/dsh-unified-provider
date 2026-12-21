@@ -154,7 +154,7 @@ export function ProviderGrid({ catalog, data, t, busyProviderId, nearToken, onSe
         {title}
         <Tag tone="neutral">{list.length}</Tag>
       </h3>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(max(220px,30%),1fr))] gap-3">
         {list.map(provider => (
           <ProviderCard
             key={provider.id}
