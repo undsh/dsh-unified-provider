@@ -1,5 +1,7 @@
 <h1 align="center">DSH Unified Provider</h1>
 
+<p align="center">简体中文 · <a href="./README.en.md">English</a></p>
+
 <p align="center">
   <img src="https://img.shields.io/badge/Providers-80-176B54?style=flat-square" alt="80 个可选服务商">
   <img src="https://img.shields.io/badge/DSH-0.3.0--rc.3-176B54?style=flat-square" alt="DSH 0.3.0-rc.3">
@@ -16,10 +18,10 @@
 
 ## 特性
 
-- 🔌 **服务商管理**：搜索、启停服务商，添加自定义网关，检查 API 连通性。DeepSeek 和 NearToken 默认启用。
-- 🧩 **模型管理**：从服务商获取模型列表或手动添加模型，与 DSH 的 **设置 → 模型** 同步对话配置。
-- 🔐 **凭据与登录**：API Key 由 DSH 凭据服务保存。ChatGPT、GitHub Copilot 和 SuperGrok 支持账号授权，NearToken 需另装 `dsh-neartoken`。
-- 🎙️ **语音输入**：将 OpenAI 兼容的语音识别模型接入 DSH 官方语音输入插件。
+- 🔌 **服务商**：搜索、启停、检查连通性，支持自定义网关。
+- 🧩 **模型**：自动获取或手动添加，同步到「设置 → 模型」。
+- 🔐 **凭据**：支持账号授权，密钥由 DSH 保存。
+- 🎙️ **语音**：在官方语音输入插件中选用兼容 OpenAI 的识别模型。
 
 ## 📦 安装
 
@@ -32,6 +34,8 @@ dsh --profile web
 ```
 
 ## 🚀 快速开始
+
+默认启用 DeepSeek 和 NearToken。使用 NearToken 需另装 `dsh-neartoken`。
 
 1. 打开 **设置 → 服务商**，选择服务商，保存 API Key 或登录账号。
 2. 启用服务商和所需模型。

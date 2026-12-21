@@ -32,8 +32,9 @@
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
-    "THIRD_PARTY_NOTICES.md",
+    "README.en.md",
     "README.md",
+    "THIRD_PARTY_NOTICES.md",
     "cordis.patch.yml",
     "dist",
     "docs",

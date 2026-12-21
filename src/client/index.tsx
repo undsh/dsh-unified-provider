@@ -22,7 +22,7 @@ export function apply(ctx: Context): void {
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',
     id: 'unified-provider',
-    order: 20,
+    order: 15,
     label: () => t('settings.title'),
     locale: NS,
     inject: () => ({
