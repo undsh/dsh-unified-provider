@@ -10,13 +10,11 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { dshCli, dshEnv } from '../../scripts/dsh-cli'
 
 const repoRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)))
-const required = process.env.DSH_E2E_REQUIRED === '1'
-const cli = process.env.DSH_E2E_DSH ?? 'dsh'
+const cli = dshCli(process.env.DSH_E2E_DSH)
 const chromiumPath = process.env.DSH_E2E_CHROMIUM ?? chromium.executablePath()
-const hasInterface = spawnSync(cli, ['--help'], { encoding: 'utf8', shell: true, timeout: 30_000 }).status === 0
-const enabled = existsSync(chromiumPath) && hasInterface
 
 let home = ''
 let child: ChildProcess | null = null
@@ -85,36 +83,34 @@ async function waitForUrl(): Promise<string> {
         clearInterval(timer)
         resolveUrl(match[1]!)
       }
-      else if (Date.now() - started > 120_000) {
+      else if (child?.exitCode !== null || Date.now() - started > 120_000) {
         clearInterval(timer)
-        reject(new Error(`DSH did not print a web URL:\n${logs}`))
+        reject(new Error(`DSH did not print a web URL (exit: ${child?.exitCode}):\n${logs.replace(/https?:\/\/\S+/gu, '[URL]')}`))
       }
     }, 200)
     timer.unref?.()
   })
 }
 
-const suite = enabled || required ? describe : describe.skip
-
-suite('dsh-unified-provider in a real DSH instance', () => {
+describe('dsh-unified-provider in a real DSH instance', () => {
   beforeAll(async () => {
-    if (!enabled)
-      throw new Error(`E2E prerequisites missing: DSH CLI "dsh" and Chromium "${chromiumPath}" are required. Set DSH_E2E_DSH / DSH_E2E_CHROMIUM.`)
+    if (!existsSync(chromiumPath))
+      throw new Error('Missing Chromium. Run pnpm exec playwright install chromium.')
     home = await mkdtemp(join(tmpdir(), 'dsh-unified-e2e-'))
-    const installed = spawnSync(cli, ['plugin', '--profile', 'web', 'add', '--ignore-scripts', `link:${repoRoot.replaceAll('\\', '/')}`, 'dsh-taiwind@0.4.1'], {
-      cwd: repoRoot,
+    const env = dshEnv(home)
+    const installed = spawnSync(process.execPath, [cli, 'plugin', '--profile', 'web', 'add', '--ignore-scripts', `link:${repoRoot.replaceAll('\\', '/')}`, 'dsh-taiwind@0.4.1', '@deepseek-ai/dsh-experimental-voice-input-bundle@0.3.0-rc.3'], {
+      cwd: home,
       encoding: 'utf8',
-      env: { ...process.env, DSH_HOME: home },
-      shell: true,
+      env,
       timeout: 240_000,
     })
     if (installed.status !== 0)
       throw new Error(`Failed to install plugin into isolated profile:\n${installed.stdout}\n${installed.stderr}`)
 
-    child = spawn(cli, ['web', '--no-open', '--port', '0'], {
-      cwd: repoRoot,
-      env: { ...process.env, DSH_HOME: home, ELECTRON_RUN_AS_NODE: process.env.ELECTRON_RUN_AS_NODE ?? '' },
-      shell: true,
+    child = spawn(process.execPath, [cli, 'web', '--no-open', '--port', '0'], {
+      cwd: home,
+      env,
+      detached: process.platform !== 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     child.stdout?.on('data', (chunk: Buffer) => {
@@ -211,5 +207,35 @@ suite('dsh-unified-provider in a real DSH instance', () => {
     expect(dialogText).not.toContain('最大上下文窗口')
     expect(dialogText).not.toContain('最大输出 Token')
     await dialog.getByRole('button', { name: '取消', exact: true }).last().click()
+  })
+
+  it('selects the registered OpenAI Whisper model in official voice input', async () => {
+    const current = page!
+    const statuses = await current.evaluate(async () => {
+      const results = []
+      for (const [path, body] of [
+        ['providers/api-key', { value: 'sk-e2e-invalid' }],
+        ['providers/enabled', { enabled: true }],
+        ['models/enabled', { modelId: 'whisper-1', enabled: true }],
+      ] as const) {
+        const response = await fetch(`/api/unified-provider/${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ providerId: 'openai', ...body }),
+        })
+        results.push(response.status)
+      }
+      return results
+    })
+    expect(statuses).toEqual([200, 200, 200])
+    await current.reload()
+    await dismissOnboarding(current)
+    await current.getByText('插件', { exact: true }).first().click({ timeout: 10000 })
+    await current.getByText('语音输入', { exact: true }).first().click({ timeout: 10000 })
+    const id = 'dsh-unified-provider:asr:openai:whisper-1'
+    const service = current.locator('select').filter({ has: current.locator(`option[value="${id}"]`) })
+    await service.selectOption(id, { timeout: 8000 })
+    await expect.poll(() => readFile(join(home, 'profiles', 'web', 'cordis.patch.yml'), 'utf8')).toContain(id)
+    await expect.poll(() => service.inputValue()).toBe(id)
   })
 })

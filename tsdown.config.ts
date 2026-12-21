@@ -26,7 +26,7 @@ const common: UserConfig = {
   loader: { '.png': 'dataurl' },
   outExtensions: () => ({ js: '.js' }),
   publint: true,
-  external: dshExternal,
+  deps: { neverBundle: dshExternal },
 }
 
 export default defineConfig([
@@ -43,6 +43,15 @@ export default defineConfig([
     // Client bundles are classic scripts consumed by dsh-client-modules.
     // CJS output is required so its exports remain inside the loader factory.
     format: 'cjs',
+    checks: { legacyCjs: false },
+    deps: { ...common.deps, onlyBundle: ['@lobehub/icons', 'es-toolkit'] },
+    plugins: [{
+      name: 'lobehub-client-icons',
+      onLog(level, log) {
+        if (level === 'warn' && log.code === 'MODULE_LEVEL_DIRECTIVE' && log.message.includes('use client') && /[/\\]@lobehub[/\\]icons[/\\]es[/\\]/.test(log.id ?? log.message))
+          return false
+      },
+    }],
     outExtensions: () => ({ js: '.cjs' }),
     define: { 'process.env.NODE_ENV': JSON.stringify('production') },
     banner: `window.__ModuleLoader__.load({id:${id},factory:(require)=>{var module={exports:{}};var exports=module.exports;`,

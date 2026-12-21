@@ -4,8 +4,8 @@
 
 ## 版式与功能来源
 
-- 页面结构和交互逐项对照 LobeHub 的 provider 设置：启用网格 → 未启用自定义 → 未启用内置；详情页是服务商配置 → 模型列表；功能要按 LobeHub 完整实现，而不是做近似示例。
-- 没有 LobeHub 的 provider 侧栏，入口改为 DSH 设置的独立 `服务商` section；节标题为 `服务商`，导航栏必须通过 `settings.section.icon` 提供官方单色的服务商图标，与通用设置、模型等图标风格一致，不要单独用彩色品牌图。
+- 服务商网格依次显示已启用、未启用自定义、未启用内置；详情页依次显示服务商配置和模型列表。功能要完整实现，不做近似示例。
+- 不设额外的服务商侧栏，入口为 DSH 设置的独立 `服务商` section；节标题为 `服务商`，导航栏必须通过 `settings.section.icon` 提供官方单色的服务商图标，与通用设置、模型等图标风格一致，不要单独用彩色品牌图。
 - 服务商列表顶部提供搜索输入框，输入即实时筛选服务商，不另设搜索按钮。
 - 保留 DSH 官方 `模型` 页面、欢迎流程、`deepseek-official` 和 `deepseek-account` 路由，不替换它们。
 - 模型类型覆盖 chat、image、video、embedding、ASR、TTS、text2music、realtime、decision；chat 之外的类型只配置，不进入 chat registry。
@@ -27,8 +27,8 @@
 - 服务商网格使用容器响应式列数：`grid-template-columns: repeat(auto-fill, minmax(220px, 1fr))`。当前设置面板宽度约 564px 时是两列；只有可用宽度足够（约 700px）才出现三列，不能按视口宽度断点硬切三列。
 - 网格 gap 12px。用户说的「卡片上下间距」是卡片自身上下内边距：当前上下 12px、左右 12px，顶部 Logo 不能贴边；卡片内部标题/描述/分隔线使用更紧的 6px gap，不要用固定 `min-height` 拉高卡片。
 - 服务商卡片纵向要紧凑：左右 `12px`，上下 `6px`，内部纵向 `gap: 8px`，分隔线后的 footer `padding-top: 6px`；不要设置过大的固定最小高度，也不要在文字两行时上下留明显空白。
-- 服务商图标 28px，容器不要用 `overflow-hidden` 裁切，也不要用会撑高行盒的额外 inline 包装。`@lobehub/icons` 有 `Color` 组件时用彩色版，其余用 Mono。
-- 详情页按 LobeHub 布局裸放在设置页面上，不要再用卡片把 ProviderConfig + ModelList 整体包起来；两段之间 24px。字段标题 `12px / 18px / 500`，说明 `12px / 18px`，控件与说明之间 `6px`。不要引入 LobeHub 自己的字体体系或颜色。
+- 服务商图标 28px，容器不要用 `overflow-hidden` 裁切，也不要用会撑高行盒的额外 inline 包装。图标库有 `Color` 组件时用彩色版，其余用 Mono。
+- 详情页直接放在设置页面上，不要再用卡片把 ProviderConfig + ModelList 整体包起来；两段之间 24px。字段标题 `12px / 18px / 500`，说明 `12px / 18px`，控件与说明之间 `6px`。沿用 DSH 的字体和配色。
 - 模型编辑 Modal 官方默认宽 380px，表单内容必须显式设 `width:min(560px,100%)`；`Modal` 的 `contentClassName` 作用在包含 header 的整个内容列上，所以字段间距用 children 内部一层 `flex flex-col gap:14px`，不要塞进 `contentClassName`。
 - 用官方默认控件高度，不额外用 `h-8` 等样式压扁已使用官方组件的按钮。
 - 模型行左右 padding 都是 12px，右侧 switch 不能贴边。
@@ -45,7 +45,7 @@
 - OAuth providers (`chatgpt`, `githubcopilot`, `supergrok`) must not show an API-key form. They show the OAuth panel and use DSH's authorization seam; their routes map to the corresponding native pi-ai catalog route (`openai-codex`, `github-copilot`, `xai`) because only those inherit pi-ai's OAuth implementation. Never invent tokens or show a fake login.
 - Removing helper copy is intentional: do not re-add the DSH credentials note or the "chat models appear..." line on the service provider detail.
 - Connectivity check control and its selector sit on the right side of the row, with title/description on the left (same pattern as official setting rows).
-- The header's create-provider entry opens the LobeHub-layout provider form (id, name, description, logo, sdk, base URL, optional API key) using the official Modal.
+- The header's create-provider entry opens the provider form (id, name, description, logo, sdk, base URL, optional API key) using the official Modal.
 
 ## Toast 与字段错误
 

@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import { CATALOG, modelsOf, providerOf, SNAPSHOT_META } from '../src/catalog/snapshot'
+import { isProviderEnabled } from '../src/client/data'
+import { nearTokenProvider } from '../src/lib/neartoken'
+import { emptyState } from '../src/storage/state-store'
+
+describe('provider defaults', () => {
+  const providers = [nearTokenProvider(), ...CATALOG.providers]
+
+  it('enables only NearToken and DeepSeek without saved choices', () => {
+    const state = emptyState()
+    expect(providers.filter(provider => isProviderEnabled(provider, state)).map(provider => provider.id).sort()).toEqual(['deepseek', 'neartoken'])
+  })
+
+  it('keeps explicit opt-outs and opt-ins over the defaults', () => {
+    const state = emptyState()
+    state.providers.neartoken = { enabled: false }
+    state.providers.deepseek = { enabled: false }
+    state.providers.openai = { enabled: true }
+    expect(providers.filter(provider => isProviderEnabled(provider, state)).map(provider => provider.id)).toEqual(['openai'])
+  })
+})
 
 describe('lobehub static catalog', () => {
   it('contains the official shared catalog without LobeHub branded providers', () => {

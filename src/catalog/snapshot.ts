@@ -6,7 +6,9 @@ import descriptions from './lobehub-provider-descriptions.json'
 
 const EXCLUDED = new Set(['lobehub', 'lobebase'])
 
-const providers = (getDefaultModelProviderList() as unknown as CatalogProvider[]).filter(provider => !EXCLUDED.has(provider.id))
+const providers = (getDefaultModelProviderList() as unknown as CatalogProvider[])
+  .filter(provider => !EXCLUDED.has(provider.id))
+  .map(provider => ({ ...provider, enabled: provider.id === 'deepseek' }))
 const providerIds = new Set(providers.map(provider => provider.id))
 const models = (LOBE_DEFAULT_MODEL_LIST as unknown as CatalogModel[]).filter(model => providerIds.has(model.providerId))
 

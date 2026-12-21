@@ -938,7 +938,10 @@ var lobehub_provider_descriptions_default = {
 };
 // src/catalog/snapshot.ts
 const EXCLUDED = /* @__PURE__ */ new Set(["lobehub", "lobebase"]);
-const providers$1 = getDefaultModelProviderList().filter((provider) => !EXCLUDED.has(provider.id));
+const providers$1 = getDefaultModelProviderList().filter((provider) => !EXCLUDED.has(provider.id)).map((provider) => ({
+	...provider,
+	enabled: provider.id === "deepseek"
+}));
 const providerIds = new Set(providers$1.map((provider) => provider.id));
 const models = LOBE_DEFAULT_MODEL_LIST.filter((model) => providerIds.has(model.providerId));
 const CATALOG = {

@@ -5,8 +5,8 @@ Status: implemented, DSH 0.3.0-rc.3.
 ## Scope
 
 - Adds a separate 服务商 settings section on top of the official 模型 page; the official page, onboarding, and official routes remain unchanged.
-- LobeHub provider settings layout without LobeHub's provider sidebar: service grid → provider detail → model list/editor. The visual shell uses DSH primitives and DSH theme tokens rather than LobeHub UI.
-- Uses the official npm `model-bank` package at runtime for provider cards and model metadata (filtered to 90 providers / 1,981 models, nine model types; `lobehub`/`lobebase` excluded), plus real runtime operations from DSH.
+- The provider grid, detail page and model editor use DSH primitives and theme tokens.
+- The `model-bank` catalog supplies model metadata at runtime. The default UI shows 79 providers with chat or ASR models, plus NearToken.
 - Chat models can be used by DSH. Enabled ASR models are additionally registered with the optional DSH `speechToText` service when the official voice-input bundle is present; they are not chat models. Image/video/embedding/TTS/text2music/realtime/decision models remain configuration-only; the rejected chat-type media adapter layer was removed.
 
 ## Host
@@ -16,14 +16,14 @@ Status: implemented, DSH 0.3.0-rc.3.
 - `src/server/routes/*.ts` validate input with small H3 helpers and call `providers` methods; expected failures are HTTPErrors.
 - `src/service/providers.ts` is the only domain service module. It exports `providers = defineService({...})`; the `ProviderRuntime` class and all mutable queues/attempt maps are module-private. Public DTOs live in `src/service/providers.types.ts`.
 - `src/storage/state-store.ts` owns the JSON file with an atomic temp-write/rename and a serialized transaction queue. Unreadable JSON fails loudly and is not overwritten.
-- `src/lib/pi-ai-profiles.ts` builds/reads `llm-pi-ai` profiles; `src/lib/lobehub-adapters.ts` maps catalog providers to the four pi-ai-configurable protocols; `src/lib/oauth-providers.ts` maps the three OAuth providers to pi-ai's native routes. Helpers live outside `src/service` on purpose.
-- `src/catalog/snapshot.ts` reads `getDefaultModelProviderList()` and `LOBE_DEFAULT_MODEL_LIST` from npm `model-bank`; only small localization and runtime-URL JSON files live in `src/catalog/`. `scripts/build-runtime.ts` regenerates the runtime-URL map from a local LobeHub checkout.
+- `src/lib/pi-ai-profiles.ts` builds and reads `llm-pi-ai` profiles. Provider adapters map catalog entries to the four configurable protocols; `src/lib/oauth-providers.ts` maps the three OAuth providers to native routes.
+- `src/catalog/snapshot.ts` reads the provider and model lists from `model-bank`. `scripts/build-runtime.ts` regenerates the endpoint map from an upstream checkout.
 
 ## Chat registration and sync
 
 - Chat providers are written to `llm-pi-ai.providers[routeKey]` with explicit enabled chat models only when enabled and ready. Ordinary providers use `lobe-<providerId>` route keys (custom providers use `lobe-custom-<id>`) and are declared through `ctx.llm.registerConfigurableProviders` so the official 模型 page lists and edits them.
 - OAuth providers (`chatgpt`, `githubcopilot`, `supergrok`) use pi-ai catalog routes `openai-codex`, `github-copilot`, `xai`. Their profiles omit `api`, `baseURL` and `apiKeyEnv`; this is the only way to inherit pi-ai's native endpoint/protocol and refreshable OAuth grant.
-- Existing `llm-pi-ai` profiles are imported at startup, keeping their original route keys and credential references; non-LobeHub routes become custom imported providers. New profiles created in the official page are reconciled through the same path.
+- Existing `llm-pi-ai` profiles are imported at startup, keeping their original route keys and credential references. Unmatched routes become custom providers. New profiles created in the official page are reconciled through the same path.
 - `settings/document-updated` (namespace `llm-pi-ai`) schedules a reconciliation: profile route → provider state, model enabled overrides, custom model metadata, config baseURL, apiKeyEnv, and removed profile → disabled. Our own writes are compared structurally and produce no state change, so there is no write loop. `knownProfileRoutes` distinguishes a profile that disappeared from a provider that never had one.
 - OAuth login uses `ctx.authorization.begin` for the flow registered by dsh-llm-pi-ai. Start/poll/prompt/answer/cancel/sign-out are exposed through the authenticated H3 API. The UI defaults to device-code when that prompt option is present and automatically opens the verification URL in a browser window. Sign-out deletes only the `llm-pi-ai/<route>` credential record.
 

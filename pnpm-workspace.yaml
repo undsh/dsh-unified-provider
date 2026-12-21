@@ -2,6 +2,7 @@ ignoreWorkspaceRootCheck: true
 catalogMode: manual
 minimumReleaseAgeExcludePrune: true
 trustPolicy: no-downgrade
+autoInstallPeers: false
 shellEmulator: true
 
 packages:

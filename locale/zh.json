@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Unified Provider",
-    "description": "以 LobeHub 风格配置模型服务商与模型，并让对话模型接入 DSH。"
+    "description": "在 DSH 中统一管理 80 家模型服务商，支持自定义网关、模型发现和语音识别。"
   }
 }

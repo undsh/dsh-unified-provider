@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Unified provider",
-    "description": "Configure model providers and models in a LobeHub-style settings page and connect chat models to DSH."
+    "description": "Manage 80 model providers in DeepSeek Harness, with custom gateways, model discovery, and speech recognition."
   }
 }

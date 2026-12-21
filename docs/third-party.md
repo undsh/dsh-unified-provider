@@ -1,7 +1,0 @@
-# Third-party data and icons
-
-- **model-bank** — provider cards and the default model list are read at runtime from the official npm package `model-bank` (currently `1.0.20261217035847`, from [lobehub/lobehub](https://github.com/lobehub/lobehub)). LobeHub is MIT-licensed. The plugin filters out the `lobehub` and `lobebase` branded providers (90 providers / 1,981 models remain) and does not vendor the large model list.
-- **LobeHub UI localization and runtime URLs** — small extracted files from LobeHub at commit `93383707733ffaa22c06ea45fe5288c7cd188776`: `lobehub-labels.json` (copy), `lobehub-provider-descriptions.json` (zh/en descriptions), `lobehub-runtime.json` (provider base URL mapping). LobeHub is MIT-licensed.
-- **@lobehub/icons** 6.21.0 — provider logos used in the grid (MIT). Only the `Mono`/`Color` SVG components are imported at build time; their peer `@lobehub/ui` is not loaded at runtime.
-- **Lucide icons via Iconify** — ability icons (`lucide:eye`, `lucide:brain`, `lucide:wrench`, `lucide:image`, `lucide:video`, `lucide:audio-lines`, `lucide:paperclip`, `lucide:search`), ISC license. SVG path data is embedded under `src/client/ui/ability-icons.tsx`; source: https://icones.js.org/collection/lucide and https://api.iconify.design/lucide/.
-- **DeepSeek Harness** — official client UI primitives, theme tokens, pi-ai adapter, authorization and credentials seams. This plugin depends on the host-provided packages at runtime and does not vendor them.

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { providerOf } from '../src/catalog/snapshot'
-import { providerRouteKey } from '../src/storage/state-store'
 import { defaultBaseURL } from '../src/lib/lobehub-adapters'
 import { buildChatProfile, chatDirectoryEntries } from '../src/lib/pi-ai-profiles'
+import { providerRouteKey } from '../src/storage/state-store'
 
 describe('pi-ai chat profile projection', () => {
   it('builds an OpenAI chat profile with its enabled chat models', () => {

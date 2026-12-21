@@ -27,7 +27,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Install DSH and Playwright
-        run: pnpm install -g @deepseek-ai/dsh@0.3.0-rc.3 && pnpm exec playwright install chromium
+        run: pnpm run setup:dsh && pnpm exec playwright install chromium
 
       - name: Lint and typecheck
         run: pnpm run lint && pnpm run typecheck
@@ -37,5 +37,3 @@ jobs:
 
       - name: Test
         run: pnpm run test -- --run
-        env:
-          DSH_E2E_REQUIRED: '1'

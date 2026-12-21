@@ -1,9 +1,9 @@
 {
   "name": "dsh-unified-provider",
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "packageManager": "pnpm@12.29.0",
-  "description": "LobeHub-style provider and model configuration for DeepSeek Harness, with real provider checks, model discovery, and live DSH pi-ai chat routes.",
+  "description": "Manage 80 model providers in DeepSeek Harness, with custom gateways, model discovery, and speech recognition.",
   "author": "Hairy <wwu710632@gmail.com>",
   "license": "MIT",
   "homepage": "https://github.com/undsh/dsh-unified-provider#readme",
@@ -32,6 +32,7 @@
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
+    "THIRD_PARTY_NOTICES.md",
     "README.md",
     "cordis.patch.yml",
     "dist",
@@ -66,6 +67,7 @@
     "build": "tsdown",
     "dev": "tsdown --watch",
     "dev:dsh": "tsx scripts/dsh.ts",
+    "setup:dsh": "npm install --prefix node_modules/.dsh-cli --no-package-lock --no-save --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.3.0-rc.3",
     "lint": "eslint",
     "prepack": "pnpm run build",
     "release": "bumpp",

@@ -142,7 +142,20 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
         ? (
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2">
-                <FieldLabel htmlFor="up-api-key">{t('lobe.providerModels.config.apiKey.title')}</FieldLabel>
+                <div className="flex flex-wrap items-center gap-2">
+                  <FieldLabel htmlFor="up-api-key">{t('lobe.providerModels.config.apiKey.title')}</FieldLabel>
+                  {typeof provider.apiKeyUrl === 'string' && provider.apiKeyUrl.length > 0 && (
+                    <a
+                      href={provider.apiKeyUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[12px] leading-[18px] text-[var(--dsw-alias-brand-text)] hover:underline"
+                    >
+                      {t('lobe.providerModels.config.helpDoc')}
+                      <IconLinkOutlineRegular size={14} />
+                    </a>
+                  )}
+                </div>
                 {credentials.configured && <Tag tone="success">{t('provider.apiKeyConfigured')}</Tag>}
               </div>
               <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">
@@ -168,17 +181,6 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
                   </Button>
                 )}
               </div>
-              {typeof provider.apiKeyUrl === 'string' && provider.apiKeyUrl.length > 0 && (
-                <a
-                  href={provider.apiKeyUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex w-fit items-center gap-1 text-[12px] leading-[18px] text-[var(--dsw-alias-brand-text)] hover:underline"
-                >
-                  {t('lobe.providerModels.config.helpDoc')}
-                  <IconLinkOutlineRegular size={14} />
-                </a>
-              )}
             </div>
           )
         : (
