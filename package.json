@@ -1,7 +1,7 @@
 {
   "name": "dsh-unified-provider",
   "type": "module",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "packageManager": "pnpm@12.29.0",
   "description": "Manage 80 model providers in DeepSeek Harness, with custom gateways, model discovery, and speech recognition.",
   "author": "Hairy <wwu710632@gmail.com>",
@@ -79,15 +79,18 @@
     "catalog:runtime": "tsx scripts/build-runtime.ts"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh": "^0.3.0-rc.1"
+    "@deepseek-ai/dsh": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-experimental-speech-to-text": "^0.3.0-rc.1"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh": {
       "optional": true
+    },
+    "@deepseek-ai/dsh-experimental-speech-to-text": {
+      "optional": true
     }
   },
   "dependencies": {
-    "@deepseek-ai/dsh-experimental-speech-to-text": "0.3.0-rc.3",
     "dsh-h3": "^0.3.0",
     "dsh-taiwind": "^0.4.1",
     "h3": "^2.0.8",
@@ -126,6 +129,7 @@
     "@deepseek-ai/dsh-client-ui-workspace": "0.3.0-rc.3",
     "@deepseek-ai/dsh-command-compact": "0.3.0-rc.3",
     "@deepseek-ai/dsh-credentials": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-experimental-speech-to-text": "0.3.0-rc.3",
     "@deepseek-ai/dsh-experimental-voice-input-bundle": "0.3.0-rc.3",
     "@deepseek-ai/dsh-fs": "0.3.0-rc.3",
     "@deepseek-ai/dsh-goal": "0.3.0-rc.3",
