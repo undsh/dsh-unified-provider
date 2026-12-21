@@ -147,12 +147,15 @@ describe('dsh-unified-provider in a real DSH instance', () => {
     await expect.poll(() => readFile(join(home, 'profiles', 'web', 'cordis.patch.yml'), 'utf8')).toContain('lobe-openai')
   }
 
+  async function reloadProviderSettings(current: Page) {
+    await current.reload({ waitUntil: 'networkidle' })
+    await openProvidersSettings(current)
+  }
+
   it('saves a key, registers an enabled provider, and exposes it on the official 模型 page', async () => {
     const current = page!
     await enableOpenAI()
-    await current.reload({ waitUntil: 'domcontentloaded' })
-    await current.waitForTimeout(2000)
-    await openProvidersSettings(current)
+    await reloadProviderSettings(current)
     await current.getByText('模型', { exact: true }).last().click()
     const edits = current.getByRole('button', { name: '编辑' })
     await expect.poll(() => edits.count(), { timeout: 15000 }).toBeGreaterThanOrEqual(2)
@@ -174,9 +177,7 @@ describe('dsh-unified-provider in a real DSH instance', () => {
     const current = page!
     await enableOpenAI()
     const openHeaders = async () => {
-      await current.reload({ waitUntil: 'load' })
-      await current.waitForLoadState('networkidle')
-      await openProvidersSettings(current)
+      await reloadProviderSettings(current)
       await current.locator('article[aria-label="OpenAI"]').click()
       await current.getByRole('button', { name: '自定义请求头', exact: true }).click()
     }
@@ -212,9 +213,7 @@ describe('dsh-unified-provider in a real DSH instance', () => {
 
   it('opens a model editor but hides unsupported model controls', async () => {
     const current = page!
-    await current.reload({ waitUntil: 'domcontentloaded' })
-    await current.waitForTimeout(2000)
-    await openProvidersSettings(current)
+    await reloadProviderSettings(current)
     const card = current.locator('article[aria-label="OpenAI"]')
     expect(await card.count()).toBeGreaterThan(0)
     await card.first().click()
