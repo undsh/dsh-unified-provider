@@ -9,7 +9,6 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { homedir } from "node:os";
 import { Buffer } from "node:buffer";
-import { SpeechTranscriptionError } from "@deepseek-ai/dsh-experimental-speech-to-text";
 // src/utils/provider-headers.ts
 const reserved = /* @__PURE__ */ new Set([
 	"__proto__",
@@ -1691,17 +1690,32 @@ function defineService(service) {
 	return service;
 }
 // src/service/speech.ts
+var SpeechRequestError = class extends Error {
+	code;
+	constructor(code, message) {
+		super(message);
+		this.code = code;
+	}
+};
+let speechTranscriptionError;
+function loadSpeechTranscriptionError() {
+	speechTranscriptionError ??= import("@deepseek-ai/dsh-experimental-speech-to-text").then((module) => module.SpeechTranscriptionError, (cause) => {
+		speechTranscriptionError = void 0;
+		throw new Error("Speech transcription is unavailable: install @deepseek-ai/dsh-experimental-speech-to-text or the official voice-input bundle to enable speech input.", { cause });
+	});
+	return speechTranscriptionError;
+}
 function recordingSeconds(audio) {
 	const bytes = Buffer.from(audio.buffer, audio.byteOffset, audio.byteLength);
-	if (bytes.length < 44 || bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WAVE") throw new SpeechTranscriptionError("invalid-audio", "The speech input is not a WAV recording");
+	if (bytes.length < 44 || bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WAVE") throw new SpeechRequestError("invalid-audio", "The speech input is not a WAV recording");
 	const sampleRate = bytes.readUInt32LE(24);
 	const channels = bytes.readUInt16LE(22);
 	const bits = bytes.readUInt16LE(34);
-	if (sampleRate <= 0 || channels <= 0 || bits <= 0) throw new SpeechTranscriptionError("invalid-audio", "The WAV header is incomplete");
+	if (sampleRate <= 0 || channels <= 0 || bits <= 0) throw new SpeechRequestError("invalid-audio", "The WAV header is incomplete");
 	return (bytes.length - 44) / (sampleRate * channels * (bits / 8));
 }
 function errorForStatus(status) {
-	return new SpeechTranscriptionError(status === 401 || status === 403 ? "api-key-invalid" : status === 429 ? "rate-limited" : status === 408 || status === 504 ? "timeout" : status === 503 ? "service-unavailable" : status === 400 || status === 415 || status === 422 ? "invalid-audio" : "service-error", `OpenAI-compatible speech transcription answered ${status}`);
+	return new SpeechRequestError(status === 401 || status === 403 ? "api-key-invalid" : status === 429 ? "rate-limited" : status === 408 || status === 504 ? "timeout" : status === 503 ? "service-unavailable" : status === 400 || status === 415 || status === 422 ? "invalid-audio" : "service-error", `OpenAI-compatible speech transcription answered ${status}`);
 }
 /**
 * Transcribe one complete recording through an OpenAI-compatible
@@ -1709,6 +1723,14 @@ function errorForStatus(status) {
 * selected provider advertises it (the speech service passes `auto` otherwise).
 */
 async function transcribeOpenAiSpeech(endpoint, input, signal) {
+	try {
+		return await requestTranscription(endpoint, input, signal);
+	} catch (error) {
+		if (!(error instanceof SpeechRequestError)) throw error;
+		throw new (await (loadSpeechTranscriptionError()))(error.code, error.message);
+	}
+}
+async function requestTranscription(endpoint, input, signal) {
 	const started = performance.now();
 	const audioSeconds = recordingSeconds(input.audio);
 	const url = `${endpoint.baseURL.replaceAll(/\/+$/gu, "")}/audio/transcriptions`;
@@ -1731,8 +1753,8 @@ async function transcribeOpenAiSpeech(endpoint, input, signal) {
 		});
 	} catch (cause) {
 		if (signal.aborted) throw cause;
-		if (timeout.aborted) throw new SpeechTranscriptionError("timeout", "The speech transcription request timed out");
-		throw new SpeechTranscriptionError("service-unavailable", "Speech transcription request failed");
+		if (timeout.aborted) throw new SpeechRequestError("timeout", "The speech transcription request timed out");
+		throw new SpeechRequestError("service-unavailable", "Speech transcription request failed");
 	}
 	if (!response.ok) {
 		await response.body?.cancel();
@@ -1743,9 +1765,9 @@ async function transcribeOpenAiSpeech(endpoint, input, signal) {
 	try {
 		payload = JSON.parse(text);
 	} catch {
-		throw new SpeechTranscriptionError("service-error", "Speech transcription returned a non-JSON response");
+		throw new SpeechRequestError("service-error", "Speech transcription returned a non-JSON response");
 	}
-	if (typeof payload !== "object" || payload === null || typeof payload.text !== "string") throw new SpeechTranscriptionError("service-error", "Speech transcription response has no text field");
+	if (typeof payload !== "object" || payload === null || typeof payload.text !== "string") throw new SpeechRequestError("service-error", "Speech transcription response has no text field");
 	return {
 		text: payload.text,
 		audioSeconds,
