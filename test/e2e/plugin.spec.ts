@@ -97,15 +97,14 @@ describe('dsh-unified-provider in a real DSH instance', () => {
     browser = await chromium.launch({ executablePath: chromiumPath, headless: true })
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'zh-CN' })
     page = await context.newPage()
+    await page.goto(url, { waitUntil: 'domcontentloaded' })
     const dialog = page.getByRole('dialog')
     const welcome = dialog.getByRole('button', { name: '继续', exact: true }).first()
-    await page.addLocatorHandler(welcome, async button => button.click())
+    await welcome.click()
+    await welcome.waitFor({ state: 'hidden' })
     const onboarding = dialog.filter({ has: page.getByText(/DeepSeek.*API Key/) }).first()
-    await page.addLocatorHandler(onboarding, async (modal) => {
-      await modal.getByRole('button', { name: /稍后|跳过|关闭/ }).first().click()
-    })
-    await page.goto(url, { waitUntil: 'domcontentloaded' })
-    await page.waitForTimeout(2500)
+    await onboarding.getByRole('button', { name: /稍后|跳过|关闭/ }).first().click()
+    await onboarding.waitFor({ state: 'hidden' })
   }, 300_000)
 
   afterAll(async () => {
