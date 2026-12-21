@@ -10,7 +10,7 @@ import type { ClientStateView, CreateCustomProviderInput, CredentialStateView, O
 import { isDeepStrictEqual } from 'node:util'
 import { getServerContext } from 'dsh-h3/utils'
 import { catalogModels, catalogProviderIds, providerOf } from '../catalog/snapshot'
-import { defaultBaseURL, protocolForProvider, providerRequiresApiKey, providerSupportsChat } from '../lib/lobehub-adapters'
+import { defaultBaseURL, providerRequiresApiKey, providerSupportsChat } from '../lib/lobehub-adapters'
 import { isOAuthProviderId, lobeProviderIdForOAuthRoute, oauthCredentialKey } from '../lib/oauth-providers'
 import { isOfficialDeepSeek, OFFICIAL_DEEPSEEK_API_KEY_REF, OFFICIAL_DEEPSEEK_PROVIDER_ID, OFFICIAL_DEEPSEEK_ROUTE_KEY } from '../lib/official-deepseek'
 import {
@@ -24,7 +24,9 @@ import {
 import { server } from '../server/index'
 import { defaultApiKeyRef, providerRouteKey, UnifiedStateStore } from '../storage/state-store'
 import { resolveUnifiedProviderStatePath } from '../utils/paths'
+import { hasProtectedHeaders, normalizeProviderHeaders, ProviderHeaderError, publicProviderHeaders } from '../utils/provider-headers'
 import { enabledModels, providerModels } from '../utils/provider-models'
+import { protocolForProvider, supportsProviderHeaders } from '../utils/provider-protocol'
 import { defineService } from '../utils/service'
 import { transcribeOpenAiSpeech } from './speech'
 
@@ -94,15 +96,38 @@ function applyProfileModel(base: CatalogModel, profileModel: PiAiModelProfile): 
   return next
 }
 
+function profileConfig(profile: PiAiProviderProfile, previous?: ProviderConfigState): ProviderConfigState {
+  const config: ProviderConfigState = { ...previous }
+  if (profile.baseURL)
+    config.baseURL = profile.baseURL
+  else
+    delete config.baseURL
+  const headers = publicProviderHeaders(profile.headers)
+  if (Object.keys(headers).length > 0)
+    config.headers = headers
+  else
+    delete config.headers
+  return config
+}
+
 function mergeProfiles(existing: PiAiProviderProfile | undefined, desired: PiAiProviderProfile): PiAiProviderProfile {
   if (existing === undefined)
     return desired
   const existingModels = new Map((existing.models ?? []).map(model => [model.id, model]))
-  return {
+  const merged = {
     ...existing,
     ...desired,
     models: desired.models?.map(model => ({ ...(existingModels.get(model.id) ?? {}), ...model })),
   }
+  if (hasProtectedHeaders(existing.headers)) {
+    if (desired.baseURL !== existing.baseURL)
+      throw new ProviderHeaderError('请先在 DSH 模型配置中处理受保护的请求头')
+    merged.headers = existing.headers
+  }
+  else if (!desired.headers && desired.api) {
+    delete merged.headers
+  }
+  return merged
 }
 
 interface OAuthAttempt {
@@ -166,7 +191,7 @@ class ProviderRuntime {
   private async initialize(): Promise<void> {
     await this.store.load()
     await this.migrateDeepSeekToOfficial()
-    await this.importOfficialProfiles()
+    await this.reconcileOfficialProfiles()
     this.installDirectory()
     this.knownProfileRoutes = new Set(Object.keys(readPiAiProfiles(this.ctx).profiles))
     this.offSettings = this.ctx.on('settings/document-updated', (ns) => {
@@ -177,7 +202,6 @@ class ProviderRuntime {
       if (service === 'speechToText')
         void this.syncSpeechProviders()
     })
-    await this.syncSpeechProviders()
   }
 
   /** DeepSeek is DSH's own provider (`deepseek-official`); switch legacy lobe-deepseek state to its official API-key credential. */
@@ -299,7 +323,10 @@ class ProviderRuntime {
     if (baseURL === undefined)
       throw new Error('请先填写 ASR 服务商的 API 地址')
     const apiKey = this.providerNeedsApiKey(providerId) ? await this.resolvedApiKey(providerId) : undefined
-    return transcribeOpenAiSpeech({ baseURL, ...(apiKey === undefined || apiKey.length === 0 ? {} : { apiKey }), modelId }, input, signal)
+    if (!isDeepStrictEqual(state, this.store.current.providers[providerId]))
+      throw new Error('ASR 服务商配置已变更，请重新尝试')
+    const headers = supportsProviderHeaders(provider) ? publicProviderHeaders(state.config?.headers) : {}
+    return transcribeOpenAiSpeech({ baseURL, headers, ...(apiKey === undefined || apiKey.length === 0 ? {} : { apiKey }), modelId }, input, signal)
   }
 
   private scheduleReconcile(): void {
@@ -416,10 +443,7 @@ class ProviderRuntime {
             routeKey,
             apiKeyRef: keyRef,
             imported: true,
-            config: {
-              ...(previous.config ?? {}),
-              ...(typeof profile.baseURL === 'string' && profile.baseURL.length > 0 ? { baseURL: profile.baseURL } : {}),
-            },
+            config: profileConfig(profile, previous.config),
             modelOverrides: overrides,
             ...(Object.keys(customModels).length === 0 ? {} : { customModels }),
             updatedAt: now,
@@ -444,9 +468,7 @@ class ProviderRuntime {
             routeKey,
             apiKeyRef: keyRef,
             imported: true,
-            config: {
-              ...(typeof profile.baseURL === 'string' && profile.baseURL.length > 0 ? { baseURL: profile.baseURL } : {}),
-            },
+            config: profileConfig(profile),
             customModels: models,
             customProvider: {
               name: profile.displayName ?? routeKey,
@@ -475,7 +497,12 @@ class ProviderRuntime {
       const ref = this.credentialRefOf(providerId)
       credentials[providerId] = await this.credentialStatus(ref)
     }
-    return { state: structuredClone(state), credentials }
+    const visible = structuredClone(state)
+    for (const provider of Object.values(visible.providers)) {
+      if (provider.config?.headers !== undefined)
+        provider.config.headers = publicProviderHeaders(provider.config.headers)
+    }
+    return { state: visible, credentials }
   }
 
   private async credentialStatus(ref: string): Promise<CredentialStateView> {
@@ -545,6 +572,8 @@ class ProviderRuntime {
 
   async setProviderEnabled(providerId: string, enabled: boolean): Promise<ClientStateView> {
     await this.start()
+    if (!enabled)
+      this.requireEditableHeaders(providerId)
     await this.store.transact((draft) => {
       const previous = draft.providers[providerId] ?? {}
       draft.providers[providerId] = { ...previous, enabled, updatedAt: new Date().toISOString() }
@@ -553,16 +582,59 @@ class ProviderRuntime {
     return this.clientState()
   }
 
+  private requireEditableHeaders(providerId: string): void {
+    const profile = readPiAiProfiles(this.ctx).profiles[this.routeKeyOf(providerId)]
+    if (hasProtectedHeaders(profile?.headers))
+      throw new ProviderHeaderError('此服务商包含受保护的请求头，请先在 DSH 模型配置中处理')
+  }
+
   async updateProviderConfig(providerId: string, patch: ProviderConfigPatch): Promise<ClientStateView> {
     await this.start()
+    const provider = this.providerDefinition(providerId)
+    if (provider === undefined)
+      throw new Error('未知服务商')
+    const old = this.store.current.providers[providerId]
+    const headers = patch.headers == null ? {} : normalizeProviderHeaders(patch.headers)
+    if (Object.hasOwn(patch, 'headers')) {
+      if (!supportsProviderHeaders(provider))
+        throw new ProviderHeaderError('此服务商不支持自定义请求头')
+      this.requireEditableHeaders(providerId)
+    }
+    const previousURL = old?.config?.baseURL || defaultBaseURL(providerId)
+    const nextURL = Object.hasOwn(patch, 'baseURL') ? patch.baseURL || defaultBaseURL(providerId) : previousURL
+    if (nextURL !== previousURL) {
+      this.requireEditableHeaders(providerId)
+      if (nextURL) {
+        const url = typeof nextURL === 'string' ? URL.parse(nextURL) : null
+        if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password)
+          throw new ProviderHeaderError('请使用不含凭据的 HTTP(S) 接口地址')
+      }
+    }
+    const changedOrigin = previousURL !== nextURL && (!previousURL || !nextURL || new URL(previousURL).origin !== new URL(nextURL).origin)
+    if (changedOrigin) {
+      if (Object.keys(headers).length > 0)
+        throw new ProviderHeaderError('请先保存新地址再设置请求头')
+      if (previousURL && this.providerNeedsApiKey(providerId) && (await this.ctx.credentials.describe(asCredentialRef(this.credentialRefOf(providerId)))).configured)
+        throw new ProviderHeaderError('更换接口来源前请先移除旧 API Key')
+    }
     await this.store.transact((draft) => {
       const previous = draft.providers[providerId] ?? {}
+      if (!isDeepStrictEqual(old, draft.providers[providerId]))
+        throw new Error('服务商配置已变更，请刷新后重试')
       const config: ProviderConfigState = { ...(previous.config ?? {}) }
       for (const [key, value] of Object.entries(patch)) {
+        if (key === 'headers' || key === '__proto__' || key === 'prototype' || key === 'constructor')
+          continue
         if (value === null || value === undefined)
           delete config[key]
         else
           config[key] = value as ProviderConfigState[string]
+      }
+      if (changedOrigin || Object.hasOwn(patch, 'headers')) {
+        if (Object.keys(headers).length > 0)
+          config.headers = headers
+        else
+          delete config.headers
       }
       draft.providers[providerId] = { ...previous, config, updatedAt: new Date().toISOString() }
     })
@@ -572,6 +644,8 @@ class ProviderRuntime {
 
   async setProviderApiKey(providerId: string, value: string | null): Promise<ClientStateView> {
     await this.start()
+    if (!value?.trim())
+      this.requireEditableHeaders(providerId)
     const ref = this.credentialRefOf(providerId)
     await this.store.transact((draft) => {
       const previous = draft.providers[providerId] ?? {}
@@ -706,11 +780,7 @@ class ProviderRuntime {
           }
         }
 
-        const config: ProviderConfigState = { ...(previous.config ?? {}) }
-        if (typeof entry.profile.baseURL === 'string' && entry.profile.baseURL.length > 0)
-          config.baseURL = entry.profile.baseURL
-        else
-          delete config.baseURL
+        const config = profileConfig(entry.profile, previous.config)
         if (provider !== undefined && protocolForProvider(provider) === 'openai-completions')
           config.enableResponseApi = entry.profile.api === 'openai-responses'
         const apiKeyRef = entry.profile.apiKeyEnv ?? previous.apiKeyRef ?? defaultApiKeyRef(entry.route)
@@ -879,7 +949,7 @@ class ProviderRuntime {
     }
   }
 
-  private async discoveryFor(providerId: string): Promise<{ baseURL: string, api: string, apiKey?: string }> {
+  private async discoveryFor(providerId: string): Promise<{ provider?: string, baseURL: string, api: string, apiKey?: string }> {
     const provider = this.providerDefinition(providerId)
     if (provider === undefined)
       throw new Error('未知服务商')
@@ -896,6 +966,16 @@ class ProviderRuntime {
     const apiKey = this.providerNeedsApiKey(providerId) ? await this.resolvedApiKey(providerId) : undefined
     if (this.providerNeedsApiKey(providerId) && (apiKey === undefined || apiKey.length === 0))
       throw new Error('请先配置 API Key')
+    if (!isDeepStrictEqual(providerState, this.store.current.providers[providerId]))
+      throw new Error('服务商配置已变更，请重试')
+    const headers = publicProviderHeaders(providerState?.config?.headers)
+    if (supportsProviderHeaders(provider) && Object.keys(headers).length > 0) {
+      const route = this.routeKeyOf(providerId)
+      const profile = readPiAiProfiles(this.ctx).profiles[route]
+      if (profile?.baseURL !== baseURL || profile.api !== api || !isDeepStrictEqual(profile.headers, headers))
+        throw new ProviderHeaderError('自定义请求头需要匹配的 DSH 模型配置，请先启用服务商并配置对话模型')
+      return { provider: route, baseURL, api, ...(apiKey === undefined ? {} : { apiKey }) }
+    }
     return { baseURL, api, ...(apiKey === undefined ? {} : { apiKey }) }
   }
 

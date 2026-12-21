@@ -11,26 +11,6 @@ export const PROVIDER_RUNTIME = runtimeJson as unknown as Record<string, Runtime
 
 const LOCAL_PROVIDERS = new Set(['ollama', 'lmstudio', 'unsloth', 'vllm', 'xinference', 'comfyui'])
 
-/**
- * The four protocols DSH's pi-ai adapter can put in a user-configurable profile.
- * Providers whose authentication needs a flow the profile cannot express stay
- * configuration-only until a supported DSH adapter seam exists.
- */
-export function protocolForProvider(provider: CatalogProvider): string | undefined {
-  const sdk = typeof provider.settings?.sdkType === 'string' ? provider.settings.sdkType : undefined
-  if (sdk === 'anthropic')
-    return 'anthropic-messages'
-  if (sdk === 'google')
-    return 'google-generative-ai'
-  if (sdk === 'openai' || sdk === 'router' || sdk === 'ollama' || sdk === 'huggingface')
-    return 'openai-completions'
-  if (provider.id === 'openai' || provider.id === 'lmstudio' || provider.id === 'unsloth' || provider.id === 'vllm' || provider.id === 'typesafe' || provider.id === 'vercelaigateway' || provider.id === 'opencodezen' || provider.id === 'opencodecodingplan')
-    return 'openai-completions'
-  if (provider.id === 'vertexai')
-    return 'google-generative-ai'
-  return undefined
-}
-
 const DEFAULT_BASE_URL_OVERRIDES: Record<string, string> = {
   aihubmix: 'https://aihubmix.com/v1',
   minimax: 'https://api.minimaxi.com/v1',

@@ -423,7 +423,7 @@ export function ModelList({ providerId, providerState, models, catalogModelIds, 
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="mr-auto text-[14px] font-medium leading-[22px] text-[var(--dsw-alias-label-primary)]">{t('provider.models')}</h3>
+        <h3 className="my-0 mr-auto text-[14px] font-medium leading-[22px] text-[var(--dsw-alias-label-primary)]">{t('provider.models')}</h3>
         <Input
           value={query}
           onChange={event => setQuery(event.target.value)}

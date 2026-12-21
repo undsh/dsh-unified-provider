@@ -4,8 +4,10 @@ import type { PiAiModelProfile, PiAiProviderProfile } from '@deepseek-ai/dsh-llm
 import type { CatalogModel, CatalogProvider, ProviderState } from '../types/provider'
 import { catalogProviderIds, providerOf } from '../catalog/snapshot'
 import { defaultApiKeyRef, providerRouteKey } from '../storage/state-store'
+import { publicProviderHeaders } from '../utils/provider-headers'
 import { enabledModels } from '../utils/provider-models'
-import { defaultBaseURL, isOAuthProvider, protocolForProvider, providerSupportsChat } from './lobehub-adapters'
+import { protocolForProvider, supportsProviderHeaders } from '../utils/provider-protocol'
+import { defaultBaseURL, isOAuthProvider, providerSupportsChat } from './lobehub-adapters'
 
 export interface SettingsProfileRead {
   profiles: Record<string, PiAiProviderProfile>
@@ -125,8 +127,10 @@ export function buildChatProfile(provider: CatalogProvider, state: ProviderState
   if (api === undefined || baseURL === undefined)
     return undefined
   const apiKeyEnv = typeof state?.apiKeyRef === 'string' && state.apiKeyRef.length > 0 ? state.apiKeyRef : defaultApiKeyRef(routeKey)
+  const headers = supportsProviderHeaders(provider) ? publicProviderHeaders(state?.config?.headers) : {}
   return {
     displayName: provider.name,
+    ...(Object.keys(headers).length > 0 ? { headers } : {}),
     apiKeyEnv,
     api,
     baseURL,

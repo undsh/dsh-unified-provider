@@ -130,7 +130,7 @@ describe('dsh-unified-provider in a real DSH instance', () => {
     await search.fill('')
   })
 
-  it('saves a key, registers an enabled provider, and exposes it on the official 模型 page', async () => {
+  async function enableOpenAI() {
     const current = page!
     const requests = await current.evaluate(async () => {
       const post = async (path: string, body: object): Promise<number> => {
@@ -145,6 +145,11 @@ describe('dsh-unified-provider in a real DSH instance', () => {
     const state = await current.evaluate(async () => await (await fetch('/api/unified-provider/state')).json()) as { state: { providers: Record<string, { enabled?: boolean }> } }
     expect(state.state.providers.openai?.enabled).toBe(true)
     await expect.poll(() => readFile(join(home, 'profiles', 'web', 'cordis.patch.yml'), 'utf8')).toContain('lobe-openai')
+  }
+
+  it('saves a key, registers an enabled provider, and exposes it on the official 模型 page', async () => {
+    const current = page!
+    await enableOpenAI()
     await current.reload({ waitUntil: 'domcontentloaded' })
     await current.waitForTimeout(2000)
     await openProvidersSettings(current)
@@ -163,6 +168,46 @@ describe('dsh-unified-provider in a real DSH instance', () => {
     })
     const response = await fetch(`${root}/api/unified-provider/state`)
     expect(response.status).toBe(401)
+  })
+
+  it('persists custom headers on the official provider and removes them after clearing', async () => {
+    const current = page!
+    await enableOpenAI()
+    const openHeaders = async () => {
+      await current.reload({ waitUntil: 'load' })
+      await current.waitForLoadState('networkidle')
+      await openProvidersSettings(current)
+      await current.locator('article[aria-label="OpenAI"]').click()
+      await current.getByRole('button', { name: '自定义请求头', exact: true }).click()
+    }
+    const profile = () => readFile(join(home, 'profiles', 'web', 'cordis.patch.yml'), 'utf8')
+    const value = current.getByRole('textbox', { name: '请求头值 1' })
+    const save = current.getByRole('button', { name: '保存请求头' })
+    await openHeaders()
+    await current.getByRole('textbox', { name: '请求头名称 1' }).fill('X-Organization')
+    await value.fill('unified-e2e-team')
+    await save.click()
+    await expect.poll(profile).toContain('unified-e2e-team')
+    const rejected = await current.evaluate(async () => {
+      const statuses = []
+      for (const patch of [{ headers: { Authorization: 'forbidden' } }, { baseURL: 'https://example.invalid/v1' }]) {
+        const response = await fetch('/api/unified-provider/providers/config', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ providerId: 'openai', patch }),
+        })
+        statuses.push(response.status)
+      }
+      return statuses
+    })
+    expect(rejected).toEqual([400, 400])
+    await openHeaders()
+    expect(await value.inputValue()).toBe('unified-e2e-team')
+    await current.getByRole('button', { name: '清空请求头' }).click()
+    await save.click()
+    await expect.poll(profile).not.toContain('unified-e2e-team')
+    await openHeaders()
+    expect(await value.inputValue()).toBe('')
   })
 
   it('opens a model editor but hides unsupported model controls', async () => {

@@ -1,10 +1,12 @@
 import type { SpeechInput, Transcript } from '@deepseek-ai/dsh-experimental-speech-to-text'
 import { Buffer } from 'node:buffer'
 import { SpeechTranscriptionError } from '@deepseek-ai/dsh-experimental-speech-to-text'
+import { normalizeProviderHeaders } from '../utils/provider-headers'
 
 export interface OpenAiSpeechEndpoint {
   baseURL: string
   apiKey?: string
+  headers?: Record<string, string>
   modelId: string
 }
 
@@ -20,7 +22,7 @@ function recordingSeconds(audio: Uint8Array): number {
   return (bytes.length - 44) / (sampleRate * channels * (bits / 8))
 }
 
-function errorForStatus(status: number, body: string): SpeechTranscriptionError {
+function errorForStatus(status: number): SpeechTranscriptionError {
   const code = status === 401 || status === 403
     ? 'api-key-invalid'
     : status === 429
@@ -32,8 +34,7 @@ function errorForStatus(status: number, body: string): SpeechTranscriptionError 
           : status === 400 || status === 415 || status === 422
             ? 'invalid-audio'
             : 'service-error'
-  const detail = body.slice(0, 500).replaceAll(/\s+/gu, ' ').trim()
-  return new SpeechTranscriptionError(code, `OpenAI-compatible speech transcription answered ${status}${detail.length > 0 ? `: ${detail}` : ''}`)
+  return new SpeechTranscriptionError(code, `OpenAI-compatible speech transcription answered ${status}`)
 }
 
 /**
@@ -52,11 +53,15 @@ export async function transcribeOpenAiSpeech(endpoint: OpenAiSpeechEndpoint, inp
   if (input.language.length > 0 && input.language !== 'auto')
     form.append('language', input.language)
   const timeout = AbortSignal.timeout(120_000)
+  const headers = new Headers(normalizeProviderHeaders(endpoint.headers ?? {}))
   let response: Response
   try {
+    if (endpoint.apiKey)
+      headers.set('authorization', `Bearer ${endpoint.apiKey}`)
     response = await fetch(url, {
       method: 'POST',
-      headers: endpoint.apiKey === undefined || endpoint.apiKey.length === 0 ? undefined : { Authorization: `Bearer ${endpoint.apiKey}` },
+      headers,
+      redirect: 'error',
       body: form,
       signal: AbortSignal.any([signal, timeout]),
     })
@@ -66,17 +71,19 @@ export async function transcribeOpenAiSpeech(endpoint: OpenAiSpeechEndpoint, inp
       throw cause
     if (timeout.aborted)
       throw new SpeechTranscriptionError('timeout', 'The speech transcription request timed out')
-    throw new SpeechTranscriptionError('service-unavailable', cause instanceof Error ? `Speech transcription request failed: ${cause.message}` : String(cause), { cause })
+    throw new SpeechTranscriptionError('service-unavailable', 'Speech transcription request failed')
+  }
+  if (!response.ok) {
+    await response.body?.cancel()
+    throw errorForStatus(response.status)
   }
   const text = await response.text()
-  if (!response.ok)
-    throw errorForStatus(response.status, text)
   let payload: unknown
   try {
     payload = JSON.parse(text) as unknown
   }
-  catch (cause) {
-    throw new SpeechTranscriptionError('service-error', 'Speech transcription returned a non-JSON response', { cause })
+  catch {
+    throw new SpeechTranscriptionError('service-error', 'Speech transcription returned a non-JSON response')
   }
   if (typeof payload !== 'object' || payload === null || typeof (payload as { text?: unknown }).text !== 'string')
     throw new SpeechTranscriptionError('service-error', 'Speech transcription response has no text field')

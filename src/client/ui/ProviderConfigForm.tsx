@@ -1,11 +1,14 @@
 import type { ReactElement } from 'react'
-import type { CatalogModel, CatalogProvider, ProviderConfigState, ProviderState } from '../../types/provider'
+import type { CatalogModel, CatalogProvider, ProviderState } from '../../types/provider'
 import type { ClientStatePayload, CredentialView } from '../api'
 import type { ClientTranslate } from '../locales'
-import { useEffect, useState } from 'react'
+import type { HeaderRow } from './ProviderHeaders'
+import { useState } from 'react'
+import { supportsProviderHeaders } from '../../utils/provider-protocol'
 import { checkProviderRequest, setProviderApiKeyRequest, updateProviderConfigRequest } from '../api'
 import { Button, IconLinkOutlineRegular, Input, Switch, Tag } from '../components/official'
 import { providerNeedsKey } from '../data'
+import { ProviderHeaders } from './ProviderHeaders'
 import { SelectMenu } from './SelectMenu'
 import { useToast } from './toast'
 
@@ -22,13 +25,9 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function configOf(providerState: ProviderState | undefined): ProviderConfigState {
-  return providerState?.config ?? {}
-}
-
-function FieldLabel({ htmlFor, children }: { htmlFor?: string, children: ReactElement | string }): ReactElement {
+function FieldLabel({ htmlFor, children }: { htmlFor: string, children: string }): ReactElement {
   return (
-    <label htmlFor={htmlFor} className="inline-flex items-center gap-2 text-[12px] font-medium leading-[18px] text-[var(--dsw-alias-label-secondary)]">
+    <label htmlFor={htmlFor} className="text-[12px] font-medium leading-[18px] text-[var(--dsw-alias-label-secondary)]">
       {children}
     </label>
   )
@@ -37,10 +36,11 @@ function FieldLabel({ htmlFor, children }: { htmlFor?: string, children: ReactEl
 export function ProviderConfigForm({ provider, providerState, checkModels, credentials, t, onUpdated }: ProviderConfigFormProps): ReactElement {
   const showToast = useToast()
   const [apiKey, setApiKey] = useState('')
-  const [baseURL, setBaseURL] = useState('')
+  const [baseURLDraft, setBaseURLDraft] = useState<string | null>(null)
+  const [headerDraft, setHeaderDraft] = useState<HeaderRow[] | null>(null)
   const [busy, setBusy] = useState<'key' | 'config' | null>(null)
   const [checkStatus, setCheckStatus] = useState<'idle' | 'checking'>('idle')
-  const config = configOf(providerState)
+  const config = providerState?.config ?? {}
   const needsKey = providerNeedsKey(provider)
   const configuredBaseURL = typeof config.baseURL === 'string' ? config.baseURL : ''
   const defaultBaseURL = typeof provider.defaultBaseURL === 'string' ? provider.defaultBaseURL : ''
@@ -59,16 +59,9 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
       checkOptions.unshift(fallback)
   }
 
-  useEffect(() => {
-    setBaseURL(configuredBaseURL)
-  }, [provider.id, configuredBaseURL])
-
-  useEffect(() => {
-    setApiKey('')
-    setCheckStatus('idle')
-  }, [provider.id])
-
+  const baseURL = baseURLDraft ?? configuredBaseURL
   const baseURLDirty = baseURL.trim() !== configuredBaseURL
+  const unsaved = apiKey.trim().length > 0 || baseURLDirty || headerDraft !== null
 
   async function saveApiKey(): Promise<void> {
     const value = apiKey.trim()
@@ -125,6 +118,10 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
     setBusy('config')
     try {
       onUpdated(await updateProviderConfigRequest(provider.id, patch))
+      if ('baseURL' in patch)
+        setBaseURLDraft(null)
+      if ('headers' in patch)
+        setHeaderDraft(null)
       if (field !== null)
         showToast(`${t('action.save')} ${field}`, 'success')
     }
@@ -137,7 +134,7 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
   }
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex min-w-0 flex-col gap-3">
       {needsKey
         ? (
             <div className="flex flex-col gap-1.5">
@@ -161,7 +158,7 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
               <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-label-secondary)]">
                 {t('provider.apiKeyHelp', { name: provider.name })}
               </p>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Input
                   id="up-api-key"
                   type="password"
@@ -170,7 +167,7 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
                   onChange={event => setApiKey(event.target.value)}
                   disabled={busy !== null}
                   placeholder={credentials.configured ? t('provider.apiKeyNew') : t('provider.apiKeyPlaceholder', { name: provider.name })}
-                  className="min-w-0 flex-1"
+                  className="box-border h-9! min-w-0 flex-1"
                 />
                 <Button variant="primary" disabled={busy !== null || apiKey.trim().length === 0} onClick={() => void saveApiKey()}>
                   {t('action.save')}
@@ -190,24 +187,35 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
       {showProxy && (
         <div className="flex flex-col gap-1.5">
           <FieldLabel htmlFor="up-base-url">{t('lobe.providerModels.config.baseURL.title')}</FieldLabel>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Input
               id="up-base-url"
               value={baseURL}
-              onChange={event => setBaseURL(event.target.value)}
+              onChange={event => setBaseURLDraft(event.target.value)}
               placeholder={defaultBaseURL || t('lobe.providerModels.config.baseURL.placeholder')}
-              disabled={busy !== null}
-              className="min-w-0 flex-1"
+              disabled={busy !== null || headerDraft !== null}
+              className="box-border h-9! min-w-0 flex-1"
             />
             <Button
               variant="outline"
-              disabled={busy !== null || !baseURLDirty}
+              disabled={busy !== null || !baseURLDirty || headerDraft !== null}
               onClick={() => void saveConfigPatch({ baseURL: baseURL.trim().length === 0 ? null : baseURL.trim() }, t('lobe.providerModels.config.baseURL.title'))}
             >
               {t('action.save')}
             </Button>
           </div>
         </div>
+      )}
+
+      {supportsProviderHeaders(provider) && (
+        <ProviderHeaders
+          headers={config.headers}
+          draft={headerDraft}
+          onChange={setHeaderDraft}
+          onSave={headers => void saveConfigPatch({ headers }, t('provider.headers'))}
+          disabled={busy !== null || baseURLDirty}
+          t={t}
+        />
       )}
 
       {supportResponses && (
@@ -249,14 +257,14 @@ export function ProviderConfigForm({ provider, providerState, checkModels, crede
               />
               <Button
                 variant="outline"
-                disabled={busy !== null || checkStatus === 'checking' || apiKey.trim().length > 0 || baseURLDirty || selectedCheckModel.length === 0}
+                disabled={busy !== null || checkStatus === 'checking' || unsaved || selectedCheckModel.length === 0}
                 onClick={() => void runCheck()}
               >
                 {checkStatus === 'checking' ? t('status.checking') : t('provider.check')}
               </Button>
             </div>
           </div>
-          {(apiKey.trim().length > 0 || baseURLDirty) && (
+          {unsaved && (
             <p className="m-0 text-[12px] leading-[18px] text-[var(--dsw-alias-state-warn-label)]">{t('provider.checkSaveFirst')}</p>
           )}
         </div>

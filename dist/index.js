@@ -10,6 +10,62 @@ import process from "node:process";
 import { homedir } from "node:os";
 import { Buffer } from "node:buffer";
 import { SpeechTranscriptionError } from "@deepseek-ai/dsh-experimental-speech-to-text";
+// src/utils/provider-headers.ts
+const reserved = /* @__PURE__ */ new Set([
+	"__proto__",
+	"prototype",
+	"constructor",
+	"host",
+	"origin",
+	"referer",
+	"user-agent",
+	"accept",
+	"accept-encoding",
+	"connection",
+	"keep-alive",
+	"upgrade",
+	"te",
+	"trailer",
+	"transfer-encoding",
+	"expect",
+	"via",
+	"forwarded",
+	"x-real-ip",
+	"x-http-method",
+	"x-http-method-override",
+	"x-method-override",
+	"anthropic-version"
+]);
+function allowed(name, value) {
+	const key = name.toLowerCase();
+	return /^[\w!#$%&'*+.^`|~-]{1,128}$/u.test(name) && !reserved.has(key) && !/^(?:proxy|sec|content|x-forwarded|x-original|x-rewrite|x-dsh)-/u.test(key) && !/auth|cookie|credential|token|secret|password|signature|session|key/u.test(key) && typeof value === "string" && /^[\x20-\x7E]{1,2048}$/u.test(value) && value.trim().length > 0 && !/\b(?:bearer|basic)\s+|\bsk-|\bgh[pousr]_|\beyJ[\w-]+\.|\$\{|(?:api[-_]?key|password|token|secret)=/iu.test(value);
+}
+var ProviderHeaderError = class extends Error {};
+function normalizeProviderHeaders(input) {
+	if (input === null || typeof input !== "object" || Array.isArray(input) || ![Object.prototype, null].includes(Object.getPrototypeOf(input))) throw new ProviderHeaderError("请求头必须是键值对象");
+	const entries = Object.entries(input);
+	if (entries.length > 32) throw new ProviderHeaderError("请求头最多 32 项");
+	const names = /* @__PURE__ */ new Set();
+	const headers = {};
+	for (const [name, value] of entries) {
+		if (!allowed(name, value)) throw new ProviderHeaderError("请求头无效，不能包含凭据、保留字段、空值或非可打印 ASCII 字符");
+		const key = name.toLowerCase();
+		if (names.has(key)) throw new ProviderHeaderError("请求头名称不能重复（不区分大小写）");
+		names.add(key);
+		headers[name] = value.trim();
+	}
+	return headers;
+}
+function publicProviderHeaders(input) {
+	if (input === null || typeof input !== "object" || Array.isArray(input)) return {};
+	const entries = Object.entries(input);
+	const names = entries.map(([name]) => name.toLowerCase());
+	if (entries.length > 32 || new Set(names).size !== names.length) return {};
+	return Object.fromEntries(entries.filter(([name, value]) => allowed(name, value)));
+}
+function hasProtectedHeaders(headers) {
+	return headers != null && Object.keys(headers).length > Object.keys(publicProviderHeaders(headers)).length;
+}
 // src/catalog/lobehub-labels.json
 var lobehub_labels_default = {
 	zh: {
@@ -1289,19 +1345,6 @@ const LOCAL_PROVIDERS = /* @__PURE__ */ new Set([
 	"xinference",
 	"comfyui"
 ]);
-/**
-* The four protocols DSH's pi-ai adapter can put in a user-configurable profile.
-* Providers whose authentication needs a flow the profile cannot express stay
-* configuration-only until a supported DSH adapter seam exists.
-*/
-function protocolForProvider(provider) {
-	const sdk = typeof provider.settings?.sdkType === "string" ? provider.settings.sdkType : void 0;
-	if (sdk === "anthropic") return "anthropic-messages";
-	if (sdk === "google") return "google-generative-ai";
-	if (sdk === "openai" || sdk === "router" || sdk === "ollama" || sdk === "huggingface") return "openai-completions";
-	if (provider.id === "openai" || provider.id === "lmstudio" || provider.id === "unsloth" || provider.id === "vllm" || provider.id === "typesafe" || provider.id === "vercelaigateway" || provider.id === "opencodezen" || provider.id === "opencodecodingplan") return "openai-completions";
-	if (provider.id === "vertexai") return "google-generative-ai";
-}
 const DEFAULT_BASE_URL_OVERRIDES = {
 	aihubmix: "https://aihubmix.com/v1",
 	minimax: "https://api.minimaxi.com/v1",
@@ -1503,6 +1546,18 @@ function isModelEnabled(providerState, model) {
 function enabledModels(providerId, userState, type) {
 	return providerModels(providerId, userState).filter((model) => (type === void 0 || model.type === type) && isModelEnabled(userState, model));
 }
+// src/utils/provider-protocol.ts
+function protocolForProvider(provider) {
+	const sdk = typeof provider.settings?.sdkType === "string" ? provider.settings.sdkType : void 0;
+	if (sdk === "anthropic") return "anthropic-messages";
+	if (sdk === "google") return "google-generative-ai";
+	if (sdk === "openai" || sdk === "router" || sdk === "ollama" || sdk === "huggingface") return "openai-completions";
+	if (provider.id === "openai" || provider.id === "lmstudio" || provider.id === "unsloth" || provider.id === "vllm" || provider.id === "typesafe" || provider.id === "vercelaigateway" || provider.id === "opencodezen" || provider.id === "opencodecodingplan") return "openai-completions";
+	if (provider.id === "vertexai") return "google-generative-ai";
+}
+function supportsProviderHeaders(provider) {
+	return provider.id !== "deepseek" && provider.id !== "neartoken" && !isOAuthProviderId(provider.id) && provider.settings?.authType !== "oauthDeviceFlow" && protocolForProvider(provider) !== void 0;
+}
 // src/lib/pi-ai-profiles.ts
 function descriptorFor(ctx) {
 	const settings = ctx.get("settings");
@@ -1597,8 +1652,10 @@ function buildChatProfile(provider, state) {
 	const baseURL = (typeof state?.config?.baseURL === "string" && state.config.baseURL.length > 0 ? state.config.baseURL : void 0) ?? defaultBaseURL(provider.id);
 	if (api === void 0 || baseURL === void 0) return void 0;
 	const apiKeyEnv = typeof state?.apiKeyRef === "string" && state.apiKeyRef.length > 0 ? state.apiKeyRef : defaultApiKeyRef(routeKey);
+	const headers = supportsProviderHeaders(provider) ? publicProviderHeaders(state?.config?.headers) : {};
 	return {
 		displayName: provider.name,
+		...Object.keys(headers).length > 0 ? { headers } : {},
 		apiKeyEnv,
 		api,
 		baseURL,
@@ -1643,10 +1700,8 @@ function recordingSeconds(audio) {
 	if (sampleRate <= 0 || channels <= 0 || bits <= 0) throw new SpeechTranscriptionError("invalid-audio", "The WAV header is incomplete");
 	return (bytes.length - 44) / (sampleRate * channels * (bits / 8));
 }
-function errorForStatus(status, body) {
-	const code = status === 401 || status === 403 ? "api-key-invalid" : status === 429 ? "rate-limited" : status === 408 || status === 504 ? "timeout" : status === 503 ? "service-unavailable" : status === 400 || status === 415 || status === 422 ? "invalid-audio" : "service-error";
-	const detail = body.slice(0, 500).replaceAll(/\s+/gu, " ").trim();
-	return new SpeechTranscriptionError(code, `OpenAI-compatible speech transcription answered ${status}${detail.length > 0 ? `: ${detail}` : ""}`);
+function errorForStatus(status) {
+	return new SpeechTranscriptionError(status === 401 || status === 403 ? "api-key-invalid" : status === 429 ? "rate-limited" : status === 408 || status === 504 ? "timeout" : status === 503 ? "service-unavailable" : status === 400 || status === 415 || status === 422 ? "invalid-audio" : "service-error", `OpenAI-compatible speech transcription answered ${status}`);
 }
 /**
 * Transcribe one complete recording through an OpenAI-compatible
@@ -1663,26 +1718,32 @@ async function transcribeOpenAiSpeech(endpoint, input, signal) {
 	form.append("response_format", "json");
 	if (input.language.length > 0 && input.language !== "auto") form.append("language", input.language);
 	const timeout = AbortSignal.timeout(12e4);
+	const headers = new Headers(normalizeProviderHeaders(endpoint.headers ?? {}));
 	let response;
 	try {
+		if (endpoint.apiKey) headers.set("authorization", `Bearer ${endpoint.apiKey}`);
 		response = await fetch(url, {
 			method: "POST",
-			headers: endpoint.apiKey === void 0 || endpoint.apiKey.length === 0 ? void 0 : { Authorization: `Bearer ${endpoint.apiKey}` },
+			headers,
+			redirect: "error",
 			body: form,
 			signal: AbortSignal.any([signal, timeout])
 		});
 	} catch (cause) {
 		if (signal.aborted) throw cause;
 		if (timeout.aborted) throw new SpeechTranscriptionError("timeout", "The speech transcription request timed out");
-		throw new SpeechTranscriptionError("service-unavailable", cause instanceof Error ? `Speech transcription request failed: ${cause.message}` : String(cause), { cause });
+		throw new SpeechTranscriptionError("service-unavailable", "Speech transcription request failed");
+	}
+	if (!response.ok) {
+		await response.body?.cancel();
+		throw errorForStatus(response.status);
 	}
 	const text = await response.text();
-	if (!response.ok) throw errorForStatus(response.status, text);
 	let payload;
 	try {
 		payload = JSON.parse(text);
-	} catch (cause) {
-		throw new SpeechTranscriptionError("service-error", "Speech transcription returned a non-JSON response", { cause });
+	} catch {
+		throw new SpeechTranscriptionError("service-error", "Speech transcription returned a non-JSON response");
 	}
 	if (typeof payload !== "object" || payload === null || typeof payload.text !== "string") throw new SpeechTranscriptionError("service-error", "Speech transcription response has no text field");
 	return {
@@ -1737,10 +1798,19 @@ function applyProfileModel(base, profileModel) {
 	};
 	return next;
 }
+function profileConfig(profile, previous) {
+	const config = { ...previous };
+	if (profile.baseURL) config.baseURL = profile.baseURL;
+	else delete config.baseURL;
+	const headers = publicProviderHeaders(profile.headers);
+	if (Object.keys(headers).length > 0) config.headers = headers;
+	else delete config.headers;
+	return config;
+}
 function mergeProfiles(existing, desired) {
 	if (existing === void 0) return desired;
 	const existingModels = new Map((existing.models ?? []).map((model) => [model.id, model]));
-	return {
+	const merged = {
 		...existing,
 		...desired,
 		models: desired.models?.map((model) => ({
@@ -1748,6 +1818,11 @@ function mergeProfiles(existing, desired) {
 			...model
 		}))
 	};
+	if (hasProtectedHeaders(existing.headers)) {
+		if (desired.baseURL !== existing.baseURL) throw new ProviderHeaderError("请先在 DSH 模型配置中处理受保护的请求头");
+		merged.headers = existing.headers;
+	} else if (!desired.headers && desired.api) delete merged.headers;
+	return merged;
 }
 const oauthAttempts = /* @__PURE__ */ new Map();
 var ProviderRuntime = class {
@@ -1786,7 +1861,7 @@ var ProviderRuntime = class {
 	async initialize() {
 		await this.store.load();
 		await this.migrateDeepSeekToOfficial();
-		await this.importOfficialProfiles();
+		await this.reconcileOfficialProfiles();
 		this.installDirectory();
 		this.knownProfileRoutes = new Set(Object.keys(readPiAiProfiles(this.ctx).profiles));
 		this.offSettings = this.ctx.on("settings/document-updated", (ns) => {
@@ -1795,7 +1870,6 @@ var ProviderRuntime = class {
 		this.ctx.on("internal/service", (service) => {
 			if (service === "speechToText") this.syncSpeechProviders();
 		});
-		await this.syncSpeechProviders();
 	}
 	/** DeepSeek is DSH's own provider (`deepseek-official`); switch legacy lobe-deepseek state to its official API-key credential. */
 	async migrateDeepSeekToOfficial() {
@@ -1895,8 +1969,10 @@ var ProviderRuntime = class {
 		const baseURL = configured !== void 0 && configured.length > 0 ? configured : defaultBaseURL(providerId);
 		if (baseURL === void 0) throw new Error("请先填写 ASR 服务商的 API 地址");
 		const apiKey = this.providerNeedsApiKey(providerId) ? await this.resolvedApiKey(providerId) : void 0;
+		if (!isDeepStrictEqual(state, this.store.current.providers[providerId])) throw new Error("ASR 服务商配置已变更，请重新尝试");
 		return transcribeOpenAiSpeech({
 			baseURL,
+			headers: supportsProviderHeaders(provider) ? publicProviderHeaders(state.config?.headers) : {},
 			...apiKey === void 0 || apiKey.length === 0 ? {} : { apiKey },
 			modelId
 		}, input, signal);
@@ -1997,10 +2073,7 @@ var ProviderRuntime = class {
 						routeKey,
 						apiKeyRef: keyRef,
 						imported: true,
-						config: {
-							...previous.config ?? {},
-							...typeof profile.baseURL === "string" && profile.baseURL.length > 0 ? { baseURL: profile.baseURL } : {}
-						},
+						config: profileConfig(profile, previous.config),
 						modelOverrides: overrides,
 						...Object.keys(customModels).length === 0 ? {} : { customModels },
 						updatedAt: now
@@ -2027,7 +2100,7 @@ var ProviderRuntime = class {
 						routeKey,
 						apiKeyRef: keyRef,
 						imported: true,
-						config: { ...typeof profile.baseURL === "string" && profile.baseURL.length > 0 ? { baseURL: profile.baseURL } : {} },
+						config: profileConfig(profile),
 						customModels: models,
 						customProvider: {
 							name: profile.displayName ?? routeKey,
@@ -2058,8 +2131,10 @@ var ProviderRuntime = class {
 			const ref = this.credentialRefOf(providerId);
 			credentials[providerId] = await this.credentialStatus(ref);
 		}
+		const visible = structuredClone(state);
+		for (const provider of Object.values(visible.providers)) if (provider.config?.headers !== void 0) provider.config.headers = publicProviderHeaders(provider.config.headers);
 		return {
-			state: structuredClone(state),
+			state: visible,
 			credentials
 		};
 	}
@@ -2120,6 +2195,7 @@ var ProviderRuntime = class {
 	}
 	async setProviderEnabled(providerId, enabled) {
 		await this.start();
+		if (!enabled) this.requireEditableHeaders(providerId);
 		await this.store.transact((draft) => {
 			const previous = draft.providers[providerId] ?? {};
 			draft.providers[providerId] = {
@@ -2131,13 +2207,47 @@ var ProviderRuntime = class {
 		await this.syncChatProfile(providerId);
 		return this.clientState();
 	}
+	requireEditableHeaders(providerId) {
+		const profile = readPiAiProfiles(this.ctx).profiles[this.routeKeyOf(providerId)];
+		if (hasProtectedHeaders(profile?.headers)) throw new ProviderHeaderError("此服务商包含受保护的请求头，请先在 DSH 模型配置中处理");
+	}
 	async updateProviderConfig(providerId, patch) {
 		await this.start();
+		const provider = this.providerDefinition(providerId);
+		if (provider === void 0) throw new Error("未知服务商");
+		const old = this.store.current.providers[providerId];
+		const headers = patch.headers == null ? {} : normalizeProviderHeaders(patch.headers);
+		if (Object.hasOwn(patch, "headers")) {
+			if (!supportsProviderHeaders(provider)) throw new ProviderHeaderError("此服务商不支持自定义请求头");
+			this.requireEditableHeaders(providerId);
+		}
+		const previousURL = old?.config?.baseURL || defaultBaseURL(providerId);
+		const nextURL = Object.hasOwn(patch, "baseURL") ? patch.baseURL || defaultBaseURL(providerId) : previousURL;
+		if (nextURL !== previousURL) {
+			this.requireEditableHeaders(providerId);
+			if (nextURL) {
+				const url = typeof nextURL === "string" ? URL.parse(nextURL) : null;
+				if (!url || !["https:", "http:"].includes(url.protocol) || url.username || url.password) throw new ProviderHeaderError("请使用不含凭据的 HTTP(S) 接口地址");
+			}
+		}
+		const changedOrigin = previousURL !== nextURL && (!previousURL || !nextURL || new URL(previousURL).origin !== new URL(nextURL).origin);
+		if (changedOrigin) {
+			if (Object.keys(headers).length > 0) throw new ProviderHeaderError("请先保存新地址再设置请求头");
+			if (previousURL && this.providerNeedsApiKey(providerId) && (await this.ctx.credentials.describe(asCredentialRef(this.credentialRefOf(providerId)))).configured) throw new ProviderHeaderError("更换接口来源前请先移除旧 API Key");
+		}
 		await this.store.transact((draft) => {
 			const previous = draft.providers[providerId] ?? {};
+			if (!isDeepStrictEqual(old, draft.providers[providerId])) throw new Error("服务商配置已变更，请刷新后重试");
 			const config = { ...previous.config ?? {} };
-			for (const [key, value] of Object.entries(patch)) if (value === null || value === void 0) delete config[key];
-			else config[key] = value;
+			for (const [key, value] of Object.entries(patch)) {
+				if (key === "headers" || key === "__proto__" || key === "prototype" || key === "constructor") continue;
+				if (value === null || value === void 0) delete config[key];
+				else config[key] = value;
+			}
+			if (changedOrigin || Object.hasOwn(patch, "headers")) {
+				if (Object.keys(headers).length > 0) config.headers = headers;
+				else delete config.headers;
+			}
 			draft.providers[providerId] = {
 				...previous,
 				config,
@@ -2149,6 +2259,7 @@ var ProviderRuntime = class {
 	}
 	async setProviderApiKey(providerId, value) {
 		await this.start();
+		if (!value?.trim()) this.requireEditableHeaders(providerId);
 		const ref = this.credentialRefOf(providerId);
 		await this.store.transact((draft) => {
 			const previous = draft.providers[providerId] ?? {};
@@ -2263,9 +2374,7 @@ var ProviderRuntime = class {
 						source: "imported"
 					};
 				}
-				const config = { ...previous.config ?? {} };
-				if (typeof entry.profile.baseURL === "string" && entry.profile.baseURL.length > 0) config.baseURL = entry.profile.baseURL;
-				else delete config.baseURL;
+				const config = profileConfig(entry.profile, previous.config);
 				if (provider !== void 0 && protocolForProvider(provider) === "openai-completions") config.enableResponseApi = entry.profile.api === "openai-responses";
 				const apiKeyRef = entry.profile.apiKeyEnv ?? previous.apiKeyRef ?? defaultApiKeyRef(entry.route);
 				const next = {
@@ -2428,6 +2537,19 @@ var ProviderRuntime = class {
 		if (baseURL === void 0) throw new Error("请先填写 API 代理地址");
 		const apiKey = this.providerNeedsApiKey(providerId) ? await this.resolvedApiKey(providerId) : void 0;
 		if (this.providerNeedsApiKey(providerId) && (apiKey === void 0 || apiKey.length === 0)) throw new Error("请先配置 API Key");
+		if (!isDeepStrictEqual(providerState, this.store.current.providers[providerId])) throw new Error("服务商配置已变更，请重试");
+		const headers = publicProviderHeaders(providerState?.config?.headers);
+		if (supportsProviderHeaders(provider) && Object.keys(headers).length > 0) {
+			const route = this.routeKeyOf(providerId);
+			const profile = readPiAiProfiles(this.ctx).profiles[route];
+			if (profile?.baseURL !== baseURL || profile.api !== api || !isDeepStrictEqual(profile.headers, headers)) throw new ProviderHeaderError("自定义请求头需要匹配的 DSH 模型配置，请先启用服务商并配置对话模型");
+			return {
+				provider: route,
+				baseURL,
+				api,
+				...apiKey === void 0 ? {} : { apiKey }
+			};
+		}
 		return {
 			baseURL,
 			api,
@@ -3054,12 +3176,21 @@ function trustRequest(event) {
 	};
 }
 const server = defineWebServer((app) => {
-	app.use((event) => {
+	app.use(async (event, next) => {
 		const admission = getServerContext(event).connection.admit(trustRequest(event));
 		if ("rejection" in admission) throw new HTTPError({
 			status: admission.rejection,
 			message: admission.rejection === 401 ? "请先登录 DSH" : "无法验证连接来源"
 		});
+		try {
+			return await next();
+		} catch (error) {
+			if (error instanceof ProviderHeaderError) throw new HTTPError({
+				status: 400,
+				message: error.message
+			});
+			throw error;
+		}
 	});
 	app.get("/api/unified-provider/catalog", getCatalog);
 	app.get("/api/unified-provider/state", getState);

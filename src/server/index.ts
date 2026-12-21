@@ -5,6 +5,7 @@ import type { H3Event } from 'h3'
 import { defineWebServer } from 'dsh-h3'
 import { getServerContext } from 'dsh-h3/utils'
 import { HTTPError } from 'h3'
+import { ProviderHeaderError } from '../utils/provider-headers'
 import { getCatalog } from './routes/catalog.get'
 import { clearRemoteModels } from './routes/model.clear-remote'
 import { deleteModel } from './routes/model.delete'
@@ -32,7 +33,7 @@ function trustRequest(event: H3Event): ConnectionTrustRequest {
 }
 
 export const server = defineWebServer((app) => {
-  app.use((event) => {
+  app.use(async (event, next) => {
     const ctx = getServerContext(event)
     const admission = ctx.connection.admit(trustRequest(event))
     if ('rejection' in admission) {
@@ -40,6 +41,14 @@ export const server = defineWebServer((app) => {
         status: admission.rejection,
         message: admission.rejection === 401 ? '请先登录 DSH' : '无法验证连接来源',
       })
+    }
+    try {
+      return await next()
+    }
+    catch (error) {
+      if (error instanceof ProviderHeaderError)
+        throw new HTTPError({ status: 400, message: error.message })
+      throw error
     }
   })
 
