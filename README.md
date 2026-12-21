@@ -25,12 +25,8 @@
 
 ## 📦 安装
 
-需要 DSH `^0.3.0-rc.3`。克隆仓库后，在项目根目录安装到 `web` 配置：
-
 ```bash
-pnpm install --frozen-lockfile
-dsh plugin --profile web add --ignore-scripts "link:$PWD" dsh-taiwind@0.4.1
-dsh --profile web
+dsh plugin --profile web add dsh-unified-provider
 ```
 
 ## 🚀 快速开始

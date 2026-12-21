@@ -40,38 +40,12 @@ function killTree(): void {
   child = null
 }
 
-async function dismissOnboarding(target: Page): Promise<void> {
-  for (let index = 0; index < 12; index++) {
-    const button = target.getByRole('button', { name: '继续', exact: true })
-    if (await button.count() === 0)
-      break
-    await button.first().click()
-    await target.waitForTimeout(500)
-  }
-  for (const dialog of await target.locator('[role=dialog]').all()) {
-    const close = dialog.locator('button[aria-label="关闭"], button[aria-label="Close"]')
-    if (await close.count() > 0)
-      await close.first().click()
-    else
-      await target.keyboard.press('Escape')
-    await target.waitForTimeout(250)
-  }
-}
-
 async function openProvidersSettings(target: Page): Promise<void> {
-  await dismissOnboarding(target)
-  const account = target.getByRole('button', { name: '账号菜单' })
-  if (await account.count() > 0) {
-    await account.first().click()
-    await target.waitForTimeout(300)
-    const settings = target.getByRole('menuitem', { name: /设置/ })
-    if (await settings.count() > 0) {
-      await settings.first().click()
-      await target.waitForTimeout(700)
-    }
-  }
+  await target.getByRole('button', { name: '账号菜单' }).first().click()
+  await target.getByRole('menuitem', { name: /设置/ }).first().click()
   await target.getByText('服务商', { exact: true }).last().click()
-  await target.waitForTimeout(700)
+  await target.getByPlaceholder('搜索服务商…').waitFor()
+  await target.locator('article[aria-label="DeepSeek"]').waitFor()
 }
 
 async function waitForUrl(): Promise<string> {
@@ -123,6 +97,13 @@ describe('dsh-unified-provider in a real DSH instance', () => {
     browser = await chromium.launch({ executablePath: chromiumPath, headless: true })
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'zh-CN' })
     page = await context.newPage()
+    const dialog = page.getByRole('dialog')
+    const welcome = dialog.getByRole('button', { name: '继续', exact: true }).first()
+    await page.addLocatorHandler(welcome, async button => button.click())
+    const onboarding = dialog.filter({ has: page.getByText(/DeepSeek.*API Key/) }).first()
+    await page.addLocatorHandler(onboarding, async (modal) => {
+      await modal.getByRole('button', { name: /稍后|跳过|关闭/ }).first().click()
+    })
     await page.goto(url, { waitUntil: 'domcontentloaded' })
     await page.waitForTimeout(2500)
   }, 300_000)
@@ -229,7 +210,6 @@ describe('dsh-unified-provider in a real DSH instance', () => {
     })
     expect(statuses).toEqual([200, 200, 200])
     await current.reload()
-    await dismissOnboarding(current)
     await current.getByText('插件', { exact: true }).first().click({ timeout: 10000 })
     await current.getByText('语音输入', { exact: true }).first().click({ timeout: 10000 })
     const id = 'dsh-unified-provider:asr:openai:whisper-1'

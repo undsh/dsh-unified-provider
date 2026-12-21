@@ -23,12 +23,8 @@
 
 ## 📦 Installation
 
-Requires DSH `^0.3.0-rc.3`. From the cloned repository, install into the `web` profile:
-
 ```bash
-pnpm install --frozen-lockfile
-dsh plugin --profile web add --ignore-scripts "link:$PWD" dsh-taiwind@0.4.1
-dsh --profile web
+dsh plugin --profile web add dsh-unified-provider
 ```
 
 ## 🚀 Quick start
