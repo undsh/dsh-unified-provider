@@ -65,7 +65,7 @@ export function ProviderHeaders({ headers, draft, onChange, onSave, disabled, t 
         {t('provider.headers')}
         {saved.length > 0 && <Tag tone="neutral">{saved.length}</Tag>}
         {draft !== null && <Tag tone="neutral">{t('provider.headersUnsaved')}</Tag>}
-        <IconChevronDownOutlineRegular size={14} className={`ml-auto ${expanded ? 'rotate-180' : ''}`} />
+        <IconChevronDownOutlineRegular size={14} className={expanded ? 'rotate-180' : ''} />
       </button>
       {expanded && (
         <>

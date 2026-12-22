@@ -316,12 +316,12 @@ export function NearTokenPanel({ t, onSummaryChange, installPlugin }: NearTokenP
                     )}
               </div>
               {account !== undefined && (
-                <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-1 text-[12px] leading-[18px]">
-                  <div className="flex justify-between gap-2">
+                <dl className="m-0 flex flex-wrap gap-2 text-[12px] leading-[18px]">
+                  <div className="flex gap-2">
                     <dt className="text-[var(--dsw-alias-label-tertiary)]">{t('provider.neartoken.balance')}</dt>
                     <dd className="m-0 text-[var(--dsw-alias-label-primary)]">{account.balance}</dd>
                   </div>
-                  <div className="flex justify-between gap-2">
+                  <div className="flex gap-2">
                     <dt className="text-[var(--dsw-alias-label-tertiary)]">{t('provider.neartoken.used')}</dt>
                     <dd className="m-0 text-[var(--dsw-alias-label-primary)]">{account.used}</dd>
                   </div>
