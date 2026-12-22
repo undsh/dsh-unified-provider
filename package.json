@@ -92,7 +92,7 @@
   },
   "dependencies": {
     "dsh-h3": "^0.3.0",
-    "dsh-taiwind": "^0.4.1",
+    "dsh-taiwind": "^0.4.2",
     "h3": "^2.0.8",
     "model-bank": "^1.0.20261217035847",
     "zod": "^4.6.7"

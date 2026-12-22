@@ -72,7 +72,7 @@ describe('dsh-unified-provider in a real DSH instance', () => {
       throw new Error('Missing Chromium. Run pnpm exec playwright install chromium.')
     home = await mkdtemp(join(tmpdir(), 'dsh-unified-e2e-'))
     const env = dshEnv(home)
-    const installed = spawnSync(process.execPath, [cli, 'plugin', '--profile', 'web', 'add', '--ignore-scripts', `link:${repoRoot.replaceAll('\\', '/')}`, 'dsh-taiwind@0.4.1', '@deepseek-ai/dsh-experimental-voice-input-bundle@0.3.0-rc.3'], {
+    const installed = spawnSync(process.execPath, [cli, 'plugin', '--profile', 'web', 'add', '--ignore-scripts', `link:${repoRoot.replaceAll('\\', '/')}`, 'dsh-taiwind@0.4.2', '@deepseek-ai/dsh-experimental-voice-input-bundle@0.3.0-rc.3'], {
       cwd: home,
       encoding: 'utf8',
       env,
