@@ -1,13 +1,11 @@
 import type { Context } from '@deepseek-ai/cordis'
-import type { LlmConfigurableProvider } from '@deepseek-ai/dsh-llm'
 import type { PiAiModelProfile, PiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
 import type { CatalogModel, CatalogProvider, ProviderState } from '../types/provider'
-import { catalogProviderIds, providerOf } from '../catalog/snapshot'
 import { defaultApiKeyRef, providerRouteKey } from '../storage/state-store'
 import { publicProviderHeaders } from '../utils/provider-headers'
 import { enabledModels } from '../utils/provider-models'
 import { protocolForProvider, supportsProviderHeaders } from '../utils/provider-protocol'
-import { defaultBaseURL, isOAuthProvider, providerSupportsChat } from './lobehub-adapters'
+import { defaultBaseURL, isOAuthProvider } from './lobehub-adapters'
 
 export interface SettingsProfileRead {
   profiles: Record<string, PiAiProviderProfile>
@@ -136,32 +134,4 @@ export function buildChatProfile(provider: CatalogProvider, state: ProviderState
     baseURL,
     models: models_,
   }
-}
-
-export function chatDirectoryEntries(routeKeyOf: (providerId: string) => string): LlmConfigurableProvider[] {
-  const entries: LlmConfigurableProvider[] = []
-  for (const providerId of catalogProviderIds()) {
-    if (providerId === 'deepseek')
-      continue
-    if (!providerSupportsChat(providerId))
-      continue
-    const provider = providerOf(providerId)
-    if (provider === undefined)
-      continue
-    const routeKey = routeKeyOf(providerId)
-    entries.push({
-      provider: routeKey,
-      displayName: provider.name,
-      settingsNs: 'llm-pi-ai',
-      settingsPath: ['providers', routeKey],
-      declared: true,
-    })
-  }
-  return entries
-}
-
-export function routeKeyForProvider(providerId: string, state: ProviderState | undefined, custom = false): string {
-  if (state?.routeKey !== undefined && state.routeKey.length > 0)
-    return state.routeKey
-  return custom ? `lobe-custom-${providerId}` : `lobe-${providerId}`
 }

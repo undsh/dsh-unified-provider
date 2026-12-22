@@ -2,7 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { AuthorizationPrompt } from '@deepseek-ai/dsh-authorization'
 import type { CredentialInfo, CredentialKey, CredentialRef } from '@deepseek-ai/dsh-credentials'
 import type { SpeechProvider, SpeechProviderId, SpeechProviderInfo, Transcript } from '@deepseek-ai/dsh-experimental-speech-to-text'
-import type { LlmConfigurableProvider, LlmModelInfo } from '@deepseek-ai/dsh-llm'
+import type { LlmModelInfo } from '@deepseek-ai/dsh-llm'
 import type { PiAiModelProfile, PiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
 import type {} from '@deepseek-ai/dsh-settings'
 import type { CatalogModel, CatalogProvider, ProviderConfigState, ProviderState, UnifiedProviderState } from '../types/provider'
@@ -15,7 +15,6 @@ import { isOAuthProviderId, lobeProviderIdForOAuthRoute, oauthCredentialKey } fr
 import { isOfficialDeepSeek, OFFICIAL_DEEPSEEK_API_KEY_REF, OFFICIAL_DEEPSEEK_PROVIDER_ID, OFFICIAL_DEEPSEEK_ROUTE_KEY } from '../lib/official-deepseek'
 import {
   buildChatProfile,
-  chatDirectoryEntries,
   providerAiProtocol,
   readPiAiProfiles,
   removePiAiProfile,
@@ -148,8 +147,6 @@ const oauthAttempts = new Map<string, OAuthAttempt>()
 
 class ProviderRuntime {
   private readonly store: UnifiedStateStore
-  private directoryHandle: { (): void, replace: (entries: readonly LlmConfigurableProvider[]) => void } | undefined
-  private directoryEntries: LlmConfigurableProvider[] = []
   private startup: Promise<void> | undefined
   private disposed = false
   private offSettings: (() => void) | undefined
@@ -175,8 +172,6 @@ class ProviderRuntime {
     this.disposed = true
     this.offSettings?.()
     this.offSettings = undefined
-    this.directoryHandle?.()
-    this.directoryHandle = undefined
     for (const entry of [...this.speechRegistrations.values()]) {
       try {
         await entry.dispose()
@@ -192,7 +187,6 @@ class ProviderRuntime {
     await this.store.load()
     await this.migrateDeepSeekToOfficial()
     await this.reconcileOfficialProfiles()
-    this.installDirectory()
     this.knownProfileRoutes = new Set(Object.keys(readPiAiProfiles(this.ctx).profiles))
     this.offSettings = this.ctx.on('settings/document-updated', (ns) => {
       if (ns === 'llm-pi-ai')
@@ -344,48 +338,6 @@ class ProviderRuntime {
     for (const imported of Object.values(state.importedProfiles))
       owners.set(imported.routeKey, imported.providerId)
     return owners
-  }
-
-  private directoryEntriesFor(state: UnifiedProviderState): LlmConfigurableProvider[] {
-    const entries = chatDirectoryEntries(id => providerRouteKey(id, state.providers[id]))
-    for (const [id, providerState] of Object.entries(state.providers)) {
-      if (providerState.customProvider === undefined)
-        continue
-      const provider = providerRouteKey(id, providerState)
-      if (entries.some(entry => entry.provider === provider))
-        continue
-      entries.push({
-        provider,
-        displayName: providerState.customProvider.name,
-        settingsNs: 'llm-pi-ai',
-        settingsPath: ['providers', provider],
-        declared: true,
-      })
-    }
-    return entries
-  }
-
-  private installDirectory(): void {
-    if (this.directoryHandle !== undefined || this.disposed)
-      return
-    const existing = new Set(this.ctx.llm.listConfigurableProviders().map(entry => entry.provider))
-    const entries = this.directoryEntriesFor(this.store.current).filter(entry => !existing.has(entry.provider))
-    if (entries.length === 0)
-      return
-    this.directoryHandle = this.ctx.llm.registerConfigurableProviders(entries)
-    this.directoryEntries = entries
-  }
-
-  private refreshDirectory(): void {
-    if (this.directoryHandle === undefined)
-      return
-    const own = new Set(this.directoryEntries.map(entry => entry.provider))
-    const foreign = new Set(this.ctx.llm.listConfigurableProviders()
-      .filter(entry => !own.has(entry.provider))
-      .map(entry => entry.provider))
-    const entries = this.directoryEntriesFor(this.store.current).filter(entry => !foreign.has(entry.provider))
-    this.directoryHandle.replace(entries)
-    this.directoryEntries = entries
   }
 
   private async importOfficialProfiles(): Promise<void> {
@@ -1013,7 +965,6 @@ class ProviderRuntime {
         updatedAt: new Date().toISOString(),
       }
     })
-    this.refreshDirectory()
     await this.syncChatProfile(providerId)
     return this.clientState()
   }
@@ -1040,7 +991,6 @@ class ProviderRuntime {
           delete draft.importedProfiles[key]
       }
     })
-    this.refreshDirectory()
     return this.clientState()
   }
 
@@ -1130,7 +1080,6 @@ class ProviderRuntime {
     })
     if (input.apiKey !== undefined && input.apiKey.trim().length > 0)
       await this.ctx.credentials.set(asCredentialRef(apiKeyRef), input.apiKey.trim())
-    this.refreshDirectory()
     await this.syncChatProfile(id)
     return this.clientState()
   }

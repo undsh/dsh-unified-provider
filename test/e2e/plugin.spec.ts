@@ -152,6 +152,18 @@ describe('dsh-unified-provider in a real DSH instance', () => {
     await openProvidersSettings(current)
   }
 
+  it('keeps the official Anthropic option unique before any plugin provider is configured', async () => {
+    const current = page!
+    if (!await current.getByPlaceholder('搜索服务商…').isVisible())
+      await openProvidersSettings(current)
+    await current.getByText('模型', { exact: true }).last().click()
+    await current.getByRole('button', { name: '添加模型提供商' }).click()
+    const provider = current.getByLabel('提供商', { exact: true })
+    await provider.selectOption('anthropic')
+    expect(await provider.getByRole('option', { name: /^anthropic$/iu }).count()).toBe(1)
+    expect(await provider.inputValue()).toBe('anthropic')
+  })
+
   it('saves a key, registers an enabled provider, and exposes it on the official 模型 page', async () => {
     const current = page!
     await enableOpenAI()

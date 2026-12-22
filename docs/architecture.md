@@ -21,7 +21,7 @@ Minimum DSH version: `0.3.0-rc.1`. Development dependencies target `0.3.0-rc.3`.
 
 ## Chat registration and sync
 
-- Chat providers are written to `llm-pi-ai.providers[routeKey]` with explicit enabled chat models only when enabled and ready. Ordinary providers use `lobe-<providerId>` route keys (custom providers use `lobe-custom-<id>`) and are declared through `ctx.llm.registerConfigurableProviders` so the official 模型 page lists and edits them.
+- Chat providers are written to `llm-pi-ai.providers[routeKey]` with explicit enabled chat models only when enabled and ready. Ordinary providers use `lobe-<providerId>` route keys (custom providers use `lobe-custom-<id>`). The host pi-ai adapter lists its built-in catalog and configured profiles on the official 模型 page. Unconfigured plugin entries stay in 服务商.
 - OAuth providers (`chatgpt`, `githubcopilot`, `supergrok`) use pi-ai catalog routes `openai-codex`, `github-copilot`, `xai`. Their profiles omit `api`, `baseURL` and `apiKeyEnv`; this is the only way to inherit pi-ai's native endpoint/protocol and refreshable OAuth grant.
 - Existing `llm-pi-ai` profiles are imported at startup, keeping their original route keys and credential references. Unmatched routes become custom providers. New profiles created in the official page are reconciled through the same path.
 - `settings/document-updated` (namespace `llm-pi-ai`) schedules a reconciliation: profile route → provider state, model enabled overrides, custom model metadata, config baseURL, apiKeyEnv, and removed profile → disabled. Our own writes are compared structurally and produce no state change, so there is no write loop. `knownProfileRoutes` distinguishes a profile that disappeared from a provider that never had one.

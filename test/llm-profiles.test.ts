@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { providerOf } from '../src/catalog/snapshot'
 import { defaultBaseURL } from '../src/lib/lobehub-adapters'
-import { buildChatProfile, chatDirectoryEntries } from '../src/lib/pi-ai-profiles'
+import { buildChatProfile } from '../src/lib/pi-ai-profiles'
 import { providerRouteKey } from '../src/storage/state-store'
 
 describe('pi-ai chat profile projection', () => {
@@ -38,15 +38,12 @@ describe('pi-ai chat profile projection', () => {
     expect(providerRouteKey('deepseek', undefined)).toBe('deepseek-official')
     expect(providerRouteKey('deepseek', { routeKey: 'lobe-deepseek', enabled: true })).toBe('deepseek-official')
     expect(buildChatProfile(provider, { enabled: true, apiKeyRef: 'DEEPSEEK_API_KEY' })).toBeUndefined()
-    expect(chatDirectoryEntries(id => providerRouteKey(id, undefined)).some(entry => entry.provider === 'deepseek-official')).toBe(false)
   })
 
-  it('exposes independent, declared configurable chat routes', () => {
-    const entries = chatDirectoryEntries(id => `lobe-${id}`)
-    expect(entries.length).toBeGreaterThan(0)
-    expect(entries.every(entry => entry.provider.startsWith('lobe-'))).toBe(true)
-    expect(entries.every(entry => entry.settingsNs === 'llm-pi-ai')).toBe(true)
-    expect(entries.every(entry => entry.settingsPath[0] === 'providers')).toBe(true)
-    expect(entries.find(entry => entry.provider === 'lobe-openai')).toMatchObject({ displayName: 'OpenAI', declared: true })
+  it('gives the plugin Anthropic route an explicit endpoint and independent credential', () => {
+    const profile = buildChatProfile(providerOf('anthropic')!, { enabled: true })
+    expect(profile?.apiKeyEnv).toBe('LOBE_ANTHROPIC_API_KEY')
+    expect(profile?.baseURL).toBe('https://api.anthropic.com')
+    expect(profile?.models?.length).toBeGreaterThan(0)
   })
 })
