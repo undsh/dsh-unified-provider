@@ -1,9 +1,11 @@
 ignoreWorkspaceRootCheck: true
 catalogMode: manual
+
 minimumReleaseAgeExcludePrune: true
 minimumReleaseAgeExclude:
   - dsh-detach@0.1.0
   - dsh-taiwind@0.4.2
+
 trustPolicy: no-downgrade
 autoInstallPeers: false
 shellEmulator: true
