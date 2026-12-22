@@ -48,7 +48,7 @@ async function prepareProfile(): Promise<void> {
   if (dependencies?.['dsh-unified-provider'] !== link)
     plugins.push(link)
   if (!dependencies?.['dsh-taiwind'])
-    plugins.push('dsh-taiwind@0.4.2')
+    plugins.push('dsh-taiwind@^0.4.2')
   if (plugins.length)
     await run([cli, 'plugin', '--profile', profile, 'add', '--ignore-scripts', ...plugins])
 }
