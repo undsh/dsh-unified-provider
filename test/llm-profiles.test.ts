@@ -40,6 +40,19 @@ describe('pi-ai chat profile projection', () => {
     expect(buildChatProfile(provider, { enabled: true, apiKeyRef: 'DEEPSEEK_API_KEY' })).toBeUndefined()
   })
 
+  it('builds the TokenRiver OpenAI profile with its preset endpoint and model', () => {
+    const provider = providerOf('tokenriver')!
+    const profile = buildChatProfile(provider, { enabled: true })
+    expect(defaultBaseURL('tokenriver')).toBe('https://api.tokenriver.cn/v1')
+    expect(profile?.api).toBe('openai-completions')
+    expect(profile?.baseURL).toBe('https://api.tokenriver.cn/v1')
+    expect(profile?.apiKeyEnv).toBe('LOBE_TOKENRIVER_API_KEY')
+    expect(profile?.models?.map(model => model.id)).toEqual(['deepseek-v4.1-flash-1214'])
+    expect(profile?.models?.[0]?.contextWindow).toBe(1_000_000)
+    expect(profile?.models?.[0]?.maxTokens).toBe(393_216)
+    expect(profile?.models?.[0]?.input).toEqual(['text', 'image'])
+  })
+
   it('gives the plugin Anthropic route an explicit endpoint and independent credential', () => {
     const profile = buildChatProfile(providerOf('anthropic')!, { enabled: true })
     expect(profile?.apiKeyEnv).toBe('LOBE_ANTHROPIC_API_KEY')

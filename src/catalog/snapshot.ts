@@ -3,15 +3,21 @@ import { LOBE_DEFAULT_MODEL_LIST } from 'model-bank'
 import { getDefaultModelProviderList } from 'model-bank/modelProviders'
 import labelsJson from './lobehub-labels.json'
 import descriptions from './lobehub-provider-descriptions.json'
+import { TOKENRIVER_DESCRIPTIONS, TOKENRIVER_MODELS, TOKENRIVER_PROVIDER } from './tokenriver'
 
 const EXCLUDED = new Set(['lobehub', 'lobebase'])
 
-const providers = (getDefaultModelProviderList() as unknown as CatalogProvider[])
-  .filter(provider => !EXCLUDED.has(provider.id))
-  .map(provider => ({ ...provider, enabled: provider.id === 'deepseek' }))
+const providers = [
+  ...(getDefaultModelProviderList() as unknown as CatalogProvider[]).filter(provider => !EXCLUDED.has(provider.id)),
+  TOKENRIVER_PROVIDER,
+].map(provider => ({ ...provider, enabled: provider.id === 'deepseek' }))
 const providerIds = new Set(providers.map(provider => provider.id))
-const models = (LOBE_DEFAULT_MODEL_LIST as unknown as CatalogModel[]).filter(model => providerIds.has(model.providerId))
+const models = [
+  ...(LOBE_DEFAULT_MODEL_LIST as unknown as CatalogModel[]).filter(model => providerIds.has(model.providerId)),
+  ...TOKENRIVER_MODELS,
+]
 
+const localizedDescriptions = descriptions as unknown as CatalogSnapshot['providerDescriptions']
 const snapshot: CatalogSnapshot = {
   source: {
     repo: 'https://github.com/lobehub/lobehub/tree/main/packages/model-bank',
@@ -21,7 +27,10 @@ const snapshot: CatalogSnapshot = {
   excluded: [...EXCLUDED],
   providers,
   models,
-  providerDescriptions: descriptions as unknown as CatalogSnapshot['providerDescriptions'],
+  providerDescriptions: {
+    zh: { ...localizedDescriptions.zh, tokenriver: TOKENRIVER_DESCRIPTIONS.zh },
+    en: { ...localizedDescriptions.en, tokenriver: TOKENRIVER_DESCRIPTIONS.en },
+  },
 }
 
 export const CATALOG = snapshot

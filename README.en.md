@@ -3,12 +3,12 @@
 <p align="center"><a href="./README.md">简体中文</a> · English</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Providers-80-176B54?style=flat-square" alt="80 providers">
+  <img src="https://img.shields.io/badge/Providers-81-176B54?style=flat-square" alt="81 providers">
   <img src="https://img.shields.io/badge/DSH-0.4.0--rc.1%2B-176B54?style=flat-square" alt="DSH 0.4.0-rc.1+">
   <img src="https://img.shields.io/badge/license-MIT-176B54?style=flat-square" alt="MIT license">
 </p>
 
-<p align="center">Manage <strong>80 model providers</strong> and custom gateways in DeepSeek Harness.</p>
+<p align="center">Manage <strong>81 model providers</strong> and custom gateways in DeepSeek Harness.</p>
 
 | DSH Tauri · Settings page | DSH · Settings dialog |
 | --- | --- |

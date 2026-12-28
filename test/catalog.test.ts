@@ -23,14 +23,22 @@ describe('provider defaults', () => {
 
 describe('lobehub static catalog', () => {
   it('contains the official shared catalog without LobeHub branded providers', () => {
-    expect(CATALOG.providers).toHaveLength(90)
-    expect(CATALOG.models).toHaveLength(1981)
-    expect(SNAPSHOT_META.providers).toBe(90)
-    expect(SNAPSHOT_META.models).toBe(1981)
+    expect(CATALOG.providers).toHaveLength(91)
+    expect(CATALOG.models).toHaveLength(1982)
+    expect(SNAPSHOT_META.providers).toBe(91)
+    expect(SNAPSHOT_META.models).toBe(1982)
     expect(CATALOG.providers.some(provider => provider.id === 'lobehub' || provider.id === 'lobebase')).toBe(false)
     expect(CATALOG.models.some(model => model.providerId === 'lobehub' || model.providerId === 'lobebase')).toBe(false)
     expect(providerOf('openai')?.name).toBe('OpenAI')
     expect(modelsOf('openai').length).toBeGreaterThan(0)
+  })
+
+  it('includes the TokenRiver preset with its DeepSeek V4.1 Flash 1214 model', () => {
+    expect(providerOf('tokenriver')?.name).toBe('TokenRiver')
+    expect(providerOf('tokenriver')?.enabled).toBe(false)
+    expect(modelsOf('tokenriver').map(model => model.id)).toEqual(['deepseek-v4.1-flash-1214'])
+    expect(CATALOG.providerDescriptions.zh.tokenriver).toContain('TokenRiver')
+    expect(CATALOG.providerDescriptions.en.tokenriver).toContain('TokenRiver')
   })
 
   it('represents all nine model types and keeps unique provider/model ids', () => {
