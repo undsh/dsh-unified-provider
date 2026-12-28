@@ -6,7 +6,7 @@ Minimum DSH version: `0.4.0-rc.1`. Development dependencies target `0.4.0-rc.1`.
 
 - Adds a separate 服务商 settings section on top of the official 模型 page; the official page, onboarding, and official routes remain unchanged.
 - The provider grid, detail page and model editor use DSH primitives and theme tokens.
-- The `model-bank` catalog supplies model metadata at runtime. The default UI shows 79 providers with chat or ASR models, plus NearToken.
+- The `model-bank` catalog supplies model metadata at runtime, with a local TokenRiver preset appended in `src/catalog/tokenriver.ts`. The default UI shows 80 providers with chat or ASR models, plus NearToken.
 - Chat models can be used by DSH. Enabled ASR models are additionally registered with the optional DSH `speechToText` service when the official voice-input bundle is present; they are not chat models. Image/video/embedding/TTS/text2music/realtime/decision models remain configuration-only; the rejected chat-type media adapter layer was removed.
 
 ## Host

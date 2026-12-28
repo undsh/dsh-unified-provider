@@ -3,13 +3,13 @@
 <p align="center">简体中文 · <a href="./README.en.md">English</a></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Providers-80-176B54?style=flat-square" alt="80 个可选服务商">
+  <img src="https://img.shields.io/badge/Providers-81-176B54?style=flat-square" alt="81 个可选服务商">
   <img src="https://img.shields.io/badge/DSH-0.4.0--rc.1%2B-176B54?style=flat-square" alt="DSH 0.4.0-rc.1+">
   <img src="https://img.shields.io/badge/license-MIT-176B54?style=flat-square" alt="MIT 许可">
 </p>
 
 <p align="center">
-  在 DeepSeek Harness 中统一管理 <strong>80 家模型服务商</strong>，也可接入自定义网关。
+  在 DeepSeek Harness 中统一管理 <strong>81 家模型服务商</strong>，也可接入自定义网关。
 </p>
 
 | DSH Tauri · 独立设置页 | 官方 Dialog · 设置弹窗 |
