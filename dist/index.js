@@ -1365,6 +1365,13 @@ function defaultBaseURL(providerId) {
 	const proxyUrl = providerOf(providerId)?.settings?.proxyUrl;
 	return usablePlaceholder(proxyUrl !== null && typeof proxyUrl === "object" && !Array.isArray(proxyUrl) ? proxyUrl.placeholder : void 0);
 }
+function routeDefaultBaseURL(routeKey, configurableProviders) {
+	const baseURL = configurableProviders.find((provider) => provider.provider === routeKey)?.defaultBaseURL?.trim();
+	return baseURL === void 0 || baseURL.length === 0 ? void 0 : baseURL;
+}
+function resolveDefaultBaseURL(providerId, routeKey, configurableProviders) {
+	return defaultBaseURL(providerId) ?? (routeKey === void 0 ? void 0 : routeDefaultBaseURL(routeKey, configurableProviders));
+}
 function providerRequiresApiKey(providerId) {
 	return !LOCAL_PROVIDERS.has(providerId);
 }
@@ -1620,16 +1627,55 @@ async function removePiAiProfile(ctx, routeKey) {
 function stripUndefined(value) {
 	return JSON.parse(JSON.stringify(value));
 }
+const REASONING_LEVELS = [
+	"off",
+	"minimal",
+	"low",
+	"medium",
+	"high",
+	"xhigh",
+	"max"
+];
+const DEFAULT_REASONING_EFFORTS = {
+	off: null,
+	low: "low",
+	medium: "medium",
+	high: "high"
+};
+function reasoningEffortsForModel(model) {
+	const stored = model.reasoningEfforts;
+	if (stored === false) return false;
+	if (stored !== null && typeof stored === "object" && !Array.isArray(stored)) {
+		const efforts = {};
+		let hasEnabled = false;
+		for (const level of REASONING_LEVELS) {
+			const value = stored[level];
+			if (level === "off") {
+				if (value === null) efforts.off = null;
+				continue;
+			}
+			if (typeof value === "string" && value.trim().length > 0) {
+				efforts[level] = value.trim();
+				hasEnabled = true;
+			}
+		}
+		if (hasEnabled) return efforts;
+	}
+	if (model.abilities?.reasoning === true) return { ...DEFAULT_REASONING_EFFORTS };
+	if (model.abilities?.reasoning === false) return false;
+}
 function mapChatModelToPiAiProfile(model) {
 	const abilities = model.abilities ?? {};
 	const input = ["text"];
 	if (abilities.vision === true) input.push("image");
+	const reasoningEfforts = reasoningEffortsForModel(model);
 	return {
 		id: model.id,
 		name: model.displayName,
 		...typeof model.contextWindowTokens === "number" ? { contextWindow: model.contextWindowTokens } : {},
 		...typeof model.maxOutput === "number" ? { maxTokens: model.maxOutput } : {},
-		input
+		input,
+		...reasoningEfforts === void 0 ? {} : { reasoningEfforts }
 	};
 }
 function providerAiProtocol(provider, state) {
@@ -1637,7 +1683,7 @@ function providerAiProtocol(provider, state) {
 	if (protocol === "openai-completions" && state?.config?.enableResponseApi === true) return "openai-responses";
 	return protocol;
 }
-function buildChatProfile(provider, state) {
+function buildChatProfile(provider, state, fallbackBaseURL) {
 	if (provider.id === "deepseek") return void 0;
 	const routeKey = providerRouteKey(provider.id, state);
 	const models = enabledModels(provider.id, state, "chat");
@@ -1648,7 +1694,7 @@ function buildChatProfile(provider, state) {
 		models: models_
 	};
 	const api = providerAiProtocol(provider, state);
-	const baseURL = (typeof state?.config?.baseURL === "string" && state.config.baseURL.length > 0 ? state.config.baseURL : void 0) ?? defaultBaseURL(provider.id);
+	const baseURL = (typeof state?.config?.baseURL === "string" && state.config.baseURL.length > 0 ? state.config.baseURL : void 0) ?? defaultBaseURL(provider.id) ?? fallbackBaseURL;
 	if (api === void 0 || baseURL === void 0) return void 0;
 	const apiKeyEnv = typeof state?.apiKeyRef === "string" && state.apiKeyRef.length > 0 ? state.apiKeyRef : defaultApiKeyRef(routeKey);
 	const headers = supportsProviderHeaders(provider) ? publicProviderHeaders(state?.config?.headers) : {};
@@ -1768,6 +1814,7 @@ function profileModels(profile) {
 function modelCardFromInfo(providerId, info, profileModel) {
 	const abilities = {};
 	if (info.inputModalities?.includes("image")) abilities.vision = true;
+	if (profileModel?.reasoningEfforts !== void 0) abilities.reasoning = profileModel.reasoningEfforts !== false;
 	return {
 		id: info.id,
 		providerId,
@@ -1776,6 +1823,7 @@ function modelCardFromInfo(providerId, info, profileModel) {
 		...info.description === void 0 ? {} : { description: info.description },
 		...profileModel?.contextWindow === void 0 ? {} : { contextWindowTokens: profileModel.contextWindow },
 		...profileModel?.maxTokens === void 0 ? {} : { maxOutput: profileModel.maxTokens },
+		...profileModel?.reasoningEfforts === void 0 ? {} : { reasoningEfforts: profileModel.reasoningEfforts },
 		...Object.keys(abilities).length > 0 ? { abilities } : {},
 		enabled: true
 	};
@@ -1796,15 +1844,19 @@ function applyProfileModel(base, profileModel) {
 	if (profileModel.name !== void 0) next.displayName = profileModel.name;
 	if (profileModel.contextWindow !== void 0) next.contextWindowTokens = profileModel.contextWindow;
 	if (profileModel.maxTokens !== void 0) next.maxOutput = profileModel.maxTokens;
-	if (profileModel.input !== void 0) next.abilities = {
-		...base.abilities ?? {},
-		vision: profileModel.input.includes("image")
-	};
+	if (profileModel.input !== void 0 || profileModel.reasoningEfforts !== void 0) {
+		const abilities = { ...base.abilities ?? {} };
+		if (profileModel.input !== void 0) abilities.vision = profileModel.input.includes("image");
+		if (profileModel.reasoningEfforts !== void 0) abilities.reasoning = profileModel.reasoningEfforts !== false;
+		next.abilities = abilities;
+	}
+	if (profileModel.reasoningEfforts !== void 0) next.reasoningEfforts = profileModel.reasoningEfforts;
 	return next;
 }
-function profileConfig(profile, previous) {
+function profileConfig(profile, previous, fallbackBaseURL) {
 	const config = { ...previous };
-	if (profile.baseURL) config.baseURL = profile.baseURL;
+	const baseURL = profile.baseURL ?? fallbackBaseURL;
+	if (baseURL) config.baseURL = baseURL;
 	else delete config.baseURL;
 	const headers = publicProviderHeaders(profile.headers);
 	if (Object.keys(headers).length > 0) config.headers = headers;
@@ -1965,7 +2017,7 @@ var ProviderRuntime = class {
 		const provider = this.providerDefinition(providerId);
 		if (provider === void 0 || !(state?.enabled ?? provider.enabled === true)) throw new Error("ASR 服务商已停用");
 		const configured = typeof state.config?.baseURL === "string" ? state.config.baseURL : void 0;
-		const baseURL = configured !== void 0 && configured.length > 0 ? configured : defaultBaseURL(providerId);
+		const baseURL = configured !== void 0 && configured.length > 0 ? configured : this.defaultBaseURLFor(providerId);
 		if (baseURL === void 0) throw new Error("请先填写 ASR 服务商的 API 地址");
 		const apiKey = this.providerNeedsApiKey(providerId) ? await this.resolvedApiKey(providerId) : void 0;
 		if (!isDeepStrictEqual(state, this.store.current.providers[providerId])) throw new Error("ASR 服务商配置已变更，请重新尝试");
@@ -1993,6 +2045,8 @@ var ProviderRuntime = class {
 		const owners = this.routeOwners(state);
 		const pendingRoutes = Object.keys(profiles).filter((routeKey) => state.importedProfiles[routeKey] === void 0 && !owners.has(routeKey));
 		if (pendingRoutes.length === 0) return;
+		const configurableProviders = this.ctx.llm.listConfigurableProviders();
+		const routeBaseURLs = new Map(pendingRoutes.map((routeKey) => [routeKey, routeDefaultBaseURL(routeKey, configurableProviders)]));
 		const imported = {};
 		for (const routeKey of pendingRoutes) {
 			const profile = profiles[routeKey];
@@ -2040,7 +2094,7 @@ var ProviderRuntime = class {
 						routeKey,
 						apiKeyRef: keyRef,
 						imported: true,
-						config: profileConfig(profile, previous.config),
+						config: profileConfig(profile, previous.config, defaultBaseURL(providerId) === void 0 ? routeBaseURLs.get(routeKey) : void 0),
 						modelOverrides: overrides,
 						...Object.keys(customModels).length === 0 ? {} : { customModels },
 						updatedAt: now
@@ -2067,7 +2121,7 @@ var ProviderRuntime = class {
 						routeKey,
 						apiKeyRef: keyRef,
 						imported: true,
-						config: profileConfig(profile),
+						config: profileConfig(profile, void 0, routeBaseURLs.get(routeKey)),
 						customModels: models,
 						customProvider: {
 							name: profile.displayName ?? routeKey,
@@ -2188,8 +2242,8 @@ var ProviderRuntime = class {
 			if (!supportsProviderHeaders(provider)) throw new ProviderHeaderError("此服务商不支持自定义请求头");
 			this.requireEditableHeaders(providerId);
 		}
-		const previousURL = old?.config?.baseURL || defaultBaseURL(providerId);
-		const nextURL = Object.hasOwn(patch, "baseURL") ? patch.baseURL || defaultBaseURL(providerId) : previousURL;
+		const previousURL = old?.config?.baseURL || this.defaultBaseURLFor(providerId);
+		const nextURL = Object.hasOwn(patch, "baseURL") ? patch.baseURL || this.defaultBaseURLFor(providerId) : previousURL;
 		if (nextURL !== previousURL) {
 			this.requireEditableHeaders(providerId);
 			if (nextURL) {
@@ -2258,6 +2312,7 @@ var ProviderRuntime = class {
 		await this.importOfficialProfiles();
 		const profiles = readPiAiProfiles(this.ctx).profiles;
 		const owners = this.routeOwners(this.store.current);
+		const configurableProviders = this.ctx.llm.listConfigurableProviders();
 		const entries = [];
 		for (const [route, profile] of Object.entries(profiles)) {
 			const providerId = owners.get(route);
@@ -2280,7 +2335,8 @@ var ProviderRuntime = class {
 				profileModelMap,
 				enabledIds,
 				resolved,
-				modelsKnown
+				modelsKnown,
+				fallbackBaseURL: providerOf(providerId) !== void 0 && defaultBaseURL(providerId) !== void 0 ? void 0 : routeDefaultBaseURL(route, configurableProviders)
 			});
 		}
 		const before = new Set(this.knownProfileRoutes);
@@ -2341,7 +2397,7 @@ var ProviderRuntime = class {
 						source: "imported"
 					};
 				}
-				const config = profileConfig(entry.profile, previous.config);
+				const config = profileConfig(entry.profile, previous.config, entry.fallbackBaseURL);
 				if (provider !== void 0 && protocolForProvider(provider) === "openai-completions") config.enableResponseApi = entry.profile.api === "openai-responses";
 				const apiKeyRef = entry.profile.apiKeyEnv ?? previous.apiKeyRef ?? defaultApiKeyRef(entry.route);
 				const next = {
@@ -2388,7 +2444,7 @@ var ProviderRuntime = class {
 			if (providerState?.imported !== true) await removePiAiProfile(this.ctx, routeKey);
 			return;
 		}
-		const profile = buildChatProfile(provider, providerState);
+		const profile = buildChatProfile(provider, providerState, routeDefaultBaseURL(routeKey, this.ctx.llm.listConfigurableProviders()));
 		if (profile === void 0) return;
 		const current = readPiAiProfiles(this.ctx).profiles[routeKey];
 		const merged = mergeProfiles(current, profile);
@@ -2492,6 +2548,9 @@ var ProviderRuntime = class {
 			return;
 		}
 	}
+	defaultBaseURLFor(providerId) {
+		return resolveDefaultBaseURL(providerId, this.routeKeyOf(providerId), this.ctx.llm.listConfigurableProviders());
+	}
 	async discoveryFor(providerId) {
 		const provider = this.providerDefinition(providerId);
 		if (provider === void 0) throw new Error("未知服务商");
@@ -2500,7 +2559,7 @@ var ProviderRuntime = class {
 		const api = providerAiProtocol(provider, providerState);
 		if (api === void 0) throw new Error("该服务商的接口协议尚不支持 DSH 模型发现");
 		const configured = typeof providerState?.config?.baseURL === "string" ? providerState.config.baseURL : void 0;
-		const baseURL = configured !== void 0 && configured.length > 0 ? configured : defaultBaseURL(providerId);
+		const baseURL = configured !== void 0 && configured.length > 0 ? configured : this.defaultBaseURLFor(providerId);
 		if (baseURL === void 0) throw new Error("请先填写 API 代理地址");
 		const apiKey = this.providerNeedsApiKey(providerId) ? await this.resolvedApiKey(providerId) : void 0;
 		if (this.providerNeedsApiKey(providerId) && (apiKey === void 0 || apiKey.length === 0)) throw new Error("请先配置 API Key");

@@ -39,6 +39,22 @@ export function defaultBaseURL(providerId: string): string | undefined {
   return usablePlaceholder(proxyUrl !== null && typeof proxyUrl === 'object' && !Array.isArray(proxyUrl) ? (proxyUrl as Record<string, unknown>).placeholder : undefined)
 }
 
+export function routeDefaultBaseURL(
+  routeKey: string,
+  configurableProviders: readonly { provider: string, defaultBaseURL?: string }[],
+): string | undefined {
+  const baseURL = configurableProviders.find(provider => provider.provider === routeKey)?.defaultBaseURL?.trim()
+  return baseURL === undefined || baseURL.length === 0 ? undefined : baseURL
+}
+
+export function resolveDefaultBaseURL(
+  providerId: string,
+  routeKey: string | undefined,
+  configurableProviders: readonly { provider: string, defaultBaseURL?: string }[],
+): string | undefined {
+  return defaultBaseURL(providerId) ?? (routeKey === undefined ? undefined : routeDefaultBaseURL(routeKey, configurableProviders))
+}
+
 export function providerRequiresApiKey(providerId: string): boolean {
   return !LOCAL_PROVIDERS.has(providerId)
 }

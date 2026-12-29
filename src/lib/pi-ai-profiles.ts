@@ -85,17 +85,56 @@ function stripUndefined<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
 
+const REASONING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+const DEFAULT_REASONING_EFFORTS = {
+  off: null,
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+} as const
+
+export function reasoningEffortsForModel(model: CatalogModel): PiAiModelProfile['reasoningEfforts'] | undefined {
+  const stored = model.reasoningEfforts
+  if (stored === false)
+    return false
+  if (stored !== null && typeof stored === 'object' && !Array.isArray(stored)) {
+    const efforts: Record<string, string | null> = {}
+    let hasEnabled = false
+    for (const level of REASONING_LEVELS) {
+      const value = stored[level]
+      if (level === 'off') {
+        if (value === null)
+          efforts.off = null
+        continue
+      }
+      if (typeof value === 'string' && value.trim().length > 0) {
+        efforts[level] = value.trim()
+        hasEnabled = true
+      }
+    }
+    if (hasEnabled)
+      return efforts as PiAiModelProfile['reasoningEfforts']
+  }
+  if (model.abilities?.reasoning === true)
+    return { ...DEFAULT_REASONING_EFFORTS } as PiAiModelProfile['reasoningEfforts']
+  if (model.abilities?.reasoning === false)
+    return false
+  return undefined
+}
+
 export function mapChatModelToPiAiProfile(model: CatalogModel): PiAiModelProfile {
   const abilities = model.abilities ?? {}
   const input: string[] = ['text']
   if (abilities.vision === true)
     input.push('image')
+  const reasoningEfforts = reasoningEffortsForModel(model)
   return {
     id: model.id,
     name: model.displayName,
     ...(typeof model.contextWindowTokens === 'number' ? { contextWindow: model.contextWindowTokens } : {}),
     ...(typeof model.maxOutput === 'number' ? { maxTokens: model.maxOutput } : {}),
     input: input as PiAiModelProfile['input'],
+    ...(reasoningEfforts === undefined ? {} : { reasoningEfforts }),
   }
 }
 
@@ -106,7 +145,7 @@ export function providerAiProtocol(provider: CatalogProvider, state: ProviderSta
   return protocol
 }
 
-export function buildChatProfile(provider: CatalogProvider, state: ProviderState | undefined): PiAiProviderProfile | undefined {
+export function buildChatProfile(provider: CatalogProvider, state: ProviderState | undefined, fallbackBaseURL?: string): PiAiProviderProfile | undefined {
   if (provider.id === 'deepseek')
     return undefined
   const routeKey = providerRouteKey(provider.id, state)
@@ -121,7 +160,9 @@ export function buildChatProfile(provider: CatalogProvider, state: ProviderState
     }
   }
   const api = providerAiProtocol(provider, state)
-  const baseURL = (typeof state?.config?.baseURL === 'string' && state.config.baseURL.length > 0 ? state.config.baseURL : undefined) ?? defaultBaseURL(provider.id)
+  const baseURL = (typeof state?.config?.baseURL === 'string' && state.config.baseURL.length > 0 ? state.config.baseURL : undefined)
+    ?? defaultBaseURL(provider.id)
+    ?? fallbackBaseURL
   if (api === undefined || baseURL === undefined)
     return undefined
   const apiKeyEnv = typeof state?.apiKeyRef === 'string' && state.apiKeyRef.length > 0 ? state.apiKeyRef : defaultApiKeyRef(routeKey)

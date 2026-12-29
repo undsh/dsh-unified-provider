@@ -24,6 +24,7 @@ export interface CatalogModel {
   abilities?: Record<string, JsonValue>
   contextWindowTokens?: number
   maxOutput?: number
+  reasoningEfforts?: false | null | Record<string, string | null>
   maxDimension?: number
   releasedAt?: string
   knowledgeCutoff?: string

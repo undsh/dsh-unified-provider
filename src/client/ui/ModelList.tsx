@@ -42,6 +42,22 @@ const TAB_LABELS: Record<string, Parameters<ClientTranslate>[0]> = {
   decision: 'lobe.providerModels.tabs.decision',
 }
 const EDITABLE_TYPES = ['chat', 'image', 'video', 'embedding', 'asr', 'tts', 'text2music', 'realtime', 'decision'] as const
+const REASONING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+
+function initialReasoningLevels(model: CatalogModel | undefined): Record<string, boolean> {
+  const stored = model?.reasoningEfforts
+  if (stored !== null && typeof stored === 'object' && !Array.isArray(stored)) {
+    const selected: Record<string, boolean> = {}
+    for (const level of REASONING_LEVELS) {
+      if (level in stored)
+        selected[level] = true
+    }
+    return selected
+  }
+  if (stored === false || model?.abilities?.reasoning === false)
+    return {}
+  return { off: true, low: true, medium: true, high: true }
+}
 
 const typeNameKeys: Record<string, Parameters<ClientTranslate>[0]> = {
   chat: 'provider.modelType.chat',
@@ -102,6 +118,7 @@ function ModelEditor({ providerId, model, builtin, t, onCancel, onSaved, onDelet
     }
     return initial
   })
+  const [reasoningLevels, setReasoningLevels] = useState<Record<string, boolean>>(() => initialReasoningLevels(model))
   const [extendParams, setExtendParams] = useState<string[]>(() => {
     const raw = model?.settings?.extendParams
     return Array.isArray(raw) ? raw.filter((value): value is string => typeof value === 'string') : []
@@ -113,11 +130,27 @@ function ModelEditor({ providerId, model, builtin, t, onCancel, onSaved, onDelet
 
   function updateAbility(key: string, value: boolean): void {
     setAbilities(previous => ({ ...previous, [key]: value }))
+    if (key === 'reasoning' && value && Object.values(reasoningLevels).every(selected => !selected))
+      setReasoningLevels({ off: true, low: true, medium: true, high: true })
   }
 
   async function save(): Promise<void> {
     setBusy(true)
     try {
+      let reasoningEffortsPatch: Record<string, string | null> | false | undefined
+      if (abilities.reasoning === true) {
+        const efforts: Record<string, string | null> = {}
+        for (const level of REASONING_LEVELS) {
+          if (reasoningLevels[level] === true)
+            efforts[level] = level === 'off' ? null : level
+        }
+        if (Object.keys(efforts).every(level => level === 'off'))
+          throw new Error(t('provider.reasoningLevelsRequired'))
+        reasoningEffortsPatch = efforts
+      }
+      else if (abilities.reasoning === false) {
+        reasoningEffortsPatch = false
+      }
       const patch: Record<string, unknown> = {
         displayName: displayName.trim() || id.trim(),
         type,
@@ -125,6 +158,7 @@ function ModelEditor({ providerId, model, builtin, t, onCancel, onSaved, onDelet
         settings: { ...(model?.settings ?? {}), extendParams },
         ...(context.trim() === '' ? { contextWindowTokens: null } : { contextWindowTokens: Number(context) }),
         ...(maxOutput.trim() === '' ? { maxOutput: null } : { maxOutput: Number(maxOutput) }),
+        ...(reasoningEffortsPatch === undefined ? {} : { reasoningEfforts: reasoningEffortsPatch }),
       }
       if (Number.isNaN(patch.contextWindowTokens) || (typeof patch.contextWindowTokens === 'number' && patch.contextWindowTokens <= 0))
         throw new Error(t('provider.modelContext'))
@@ -253,6 +287,27 @@ function ModelEditor({ providerId, model, builtin, t, onCancel, onSaved, onDelet
             />
           ))}
         </div>
+        {abilities.reasoning === true && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[12px] font-medium leading-[18px] text-[var(--dsw-alias-label-secondary)]">
+              {t('lobe.providerModels.item.modelConfig.reasoningEffort.title')}
+            </span>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(100px,1fr))] gap-x-4 gap-y-2">
+              {REASONING_LEVELS.map(level => (
+                <Checkbox
+                  key={level}
+                  checked={reasoningLevels[level] === true}
+                  onChange={checked => setReasoningLevels(previous => ({ ...previous, [level]: checked }))}
+                  disabled={busy}
+                  label={t(`provider.reasoningLevel.${level}` as Parameters<ClientTranslate>[0])}
+                />
+              ))}
+            </div>
+            <span className="text-[12px] font-normal leading-[18px] text-[var(--dsw-alias-label-tertiary)]">
+              {t('lobe.providerModels.item.modelConfig.reasoningEffort.extra')}
+            </span>
+          </div>
+        )}
       </div>
     </Modal>
   )
