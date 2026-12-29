@@ -56,8 +56,15 @@ async function readJson<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(message ?? `NearToken 接口返回 HTTP ${response.status}`)
   }
   const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
-  if (!contentType.includes('application/json'))
+  if (!contentType.includes('application/json')) {
+    try {
+      await response.body?.cancel()
+    }
+    catch {
+      await response.text().catch(() => undefined)
+    }
     throw new NearTokenUnavailableError()
+  }
   try {
     return await response.json() as T
   }
